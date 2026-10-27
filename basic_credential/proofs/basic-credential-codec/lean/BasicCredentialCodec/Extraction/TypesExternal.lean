@@ -1,0 +1,3 @@
+module
+
+public import BasicCredentialCodec.Assumptions.TypesExternal
