@@ -3408,9 +3408,9 @@ dependencies = [
 [[package]]
 name = "tls_codec"
 version = "0.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "18cc98286004cea38f717e2b03d990fc774fbfd38a82720de40e5c94365067c8"
+source = "git+https://github.com/cryspen/formats?rev=e7be604692b0366d786eff73cc90b313571d83d0#e7be604692b0366d786eff73cc90b313571d83d0"
 dependencies = [
+ "hax-lib 0.5.0",
  "serde",
  "serde_bytes",
  "tls_codec_derive",
@@ -3420,8 +3420,7 @@ dependencies = [
 [[package]]
 name = "tls_codec_derive"
 version = "0.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "674f41dd95f76cdeb005c83f9444e20cf43daebef37cde9e49a9ca6f4e87b423"
+source = "git+https://github.com/cryspen/formats?rev=e7be604692b0366d786eff73cc90b313571d83d0#e7be604692b0366d786eff73cc90b313571d83d0"
 dependencies = [
  "proc-macro2",
  "quote",
