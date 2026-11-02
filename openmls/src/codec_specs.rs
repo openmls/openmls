@@ -3,9 +3,11 @@
 //! `cfg(hax)`-only: empty lemma impls, whose contracts become proof obligations of the hax
 //! extraction. OpenMLS types have no `SerializeBytes` impl, so only the `std` lemmas apply.
 //! `SignContent` and `EncryptContext` derive `PartialEq` only under `cfg(hax)`, and `ReuseGuard`
-//! only under `cfg(any(hax, test))`, for these lemmas. Left out: `Extension` and `Extensions<T>`
-//! (through the opaque `RatchetTreeExtension`; `Extensions<T>` also rejects duplicate extension
-//! types when decoding), and `LastResortExtension`'s `NonEmptyStd` (its encoding is empty).
+//! only under `cfg(any(hax, test))`, for these lemmas. `Secret`'s round trip uses its constant-time
+//! `PartialEq`, whose `equal_ct` is opaque in the extraction (assumed to compare the bytes). Left
+//! out: `Extension` and `Extensions<T>` (through the opaque `RatchetTreeExtension`; `Extensions<T>`
+//! also rejects duplicate extension types when decoding), and `LastResortExtension`'s `NonEmptyStd`
+//! (its encoding is empty).
 
 use tls_codec::spec::io::{NonEmptyStd, RoundTripStd};
 
@@ -14,7 +16,7 @@ use crate::{
         hash_ref::HashReference,
         hpke::EncryptContext,
         signature::{SignContent, Signature, SignaturePublicKey},
-        ReuseGuard,
+        ReuseGuard, Secret,
     },
     credentials::{Credential, CredentialType},
     extensions::{
@@ -62,3 +64,5 @@ impl RoundTripStd for EncryptContext {}
 impl NonEmptyStd for EncryptContext {}
 impl RoundTripStd for ReuseGuard {}
 impl NonEmptyStd for ReuseGuard {}
+impl RoundTripStd for Secret {}
+impl NonEmptyStd for Secret {}
