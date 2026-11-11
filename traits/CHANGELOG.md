@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- [#2328](https://github.com/openmls/openmls/pull/2328): Added `OpenMlsCrypto::random_array` and `OpenMlsCrypto::random_vec` methods that were previously part of the now-removed `OpenMlsRand` trait.
+
+### Removed
+
+- [#2328](https://github.com/openmls/openmls/pull/2328): Removed `OpenMlsRand`. Its methods move to `OpenMlsCrypto`.
+- [#2328](https://github.com/openmls/openmls/pull/2328): Removed the associated type `OpenMlsProvider::RandProvider` and method `OpenMlsProvider::rand()`.
+
+
 ## 0.7.0 (2026-11-23)
 
 ### Added
