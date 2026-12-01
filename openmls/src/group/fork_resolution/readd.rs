@@ -233,7 +233,7 @@ mod test {
             Some(ratchet_tree.clone().into()),
         )
         .unwrap()
-        .into_group(bob_provider)
+        .into_group(charlie_provider)
         .unwrap();
 
         let alice_comparison = alice_group
