@@ -147,8 +147,10 @@ fn test_group_context_update_after_app_data_update() {
 
     let [alice, bob] = group_state.members_mut(&["alice", "bob"]);
 
-    // Drop AppDataUpdate from the required proposal types, so the effect of
-    // the GroupContextExtensions proposal is visible.
+    // setup() requires support for AppDataUpdate proposals. This
+    // GroupContextExtensions proposal replaces RequiredCapabilities with one
+    // that lists no proposal types, so the assertion at the end can tell that
+    // it was applied.
     let required_capabilities_extension = Extension::RequiredCapabilities(
         RequiredCapabilitiesExtension::new(&[ExtensionType::AppDataDictionary], &[], &[]),
     );
