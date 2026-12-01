@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="generator" content="rustdoc"><meta name="description" content="Source of the Rust file `openmls/src/schedule/tests_and_kats/kats/key_schedule.rs`."><title>key_schedule.rs - source</title><script>if(window.location.protocol!=="file:")document.head.insertAdjacentHTML("beforeend","SourceSerif4-Regular-6b053e98.ttf.woff2,FiraSans-Italic-81dc35de.woff2,FiraSans-Regular-0fe48ade.woff2,FiraSans-MediumItalic-ccf7e434.woff2,FiraSans-Medium-e1aa3f0a.woff2,SourceCodePro-Regular-8badfe75.ttf.woff2,SourceCodePro-Semibold-aa29a496.ttf.woff2".split(",").map(f=>`<link rel="preload" as="font" type="font/woff2"href="../../../../../static.files/${f}">`).join(""))</script><link rel="stylesheet" href="../../../../../static.files/normalize-9960930a.css"><link rel="stylesheet" href="../../../../../static.files/rustdoc-1e18a8e7.css"><meta name="rustdoc-vars" data-root-path="../../../../../" data-static-root-path="../../../../../static.files/" data-current-crate="openmls" data-themes="" data-resource-suffix="" data-rustdoc-version="1.102.0-nightly (137d1d494 2026-11-22)" data-channel="nightly" data-search-js="search-085293d4.js" data-stringdex-js="stringdex-b5109af9.js" data-settings-js="settings-9b351432.js" ><script src="../../../../../static.files/storage-41dd4d93.js"></script><script defer src="../../../../../static.files/src-script-813739b1.js"></script><script defer src="../../../../../src-files.js"></script><script defer src="../../../../../static.files/main-419f3a3f.js"></script><noscript><link rel="stylesheet" href="../../../../../static.files/noscript-101b5a15.css"></noscript><link rel="alternate icon" type="image/png" href="../../../../../static.files/favicon-32x32-eab170b8.png"><link rel="icon" type="image/svg+xml" href="../../../../../static.files/favicon-044be391.svg"></head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">openmls/schedule/tests_and_kats/kats/</div>key_schedule.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-3"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="doccomment">//! # Known Answer Tests for the key schedule
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="generator" content="rustdoc"><meta name="description" content="Source of the Rust file `openmls/src/schedule/tests_and_kats/kats/key_schedule.rs`."><title>key_schedule.rs - source</title><script>if(window.location.protocol!=="file:")document.head.insertAdjacentHTML("beforeend","SourceSerif4-Regular-6b053e98.ttf.woff2,FiraSans-Italic-81dc35de.woff2,FiraSans-Regular-0fe48ade.woff2,FiraSans-MediumItalic-ccf7e434.woff2,FiraSans-Medium-e1aa3f0a.woff2,SourceCodePro-Regular-8badfe75.ttf.woff2,SourceCodePro-Semibold-aa29a496.ttf.woff2".split(",").map(f=>`<link rel="preload" as="font" type="font/woff2"href="../../../../../static.files/${f}">`).join(""))</script><link rel="stylesheet" href="../../../../../static.files/normalize-9960930a.css"><link rel="stylesheet" href="../../../../../static.files/rustdoc-1e18a8e7.css"><meta name="rustdoc-vars" data-root-path="../../../../../" data-static-root-path="../../../../../static.files/" data-current-crate="openmls" data-themes="" data-resource-suffix="" data-rustdoc-version="1.102.0-nightly (75a3786af 2026-11-30)" data-channel="nightly" data-search-js="search-085293d4.js" data-stringdex-js="stringdex-b5109af9.js" data-settings-js="settings-9b351432.js" ><script src="../../../../../static.files/storage-41dd4d93.js"></script><script defer src="../../../../../static.files/src-script-813739b1.js"></script><script defer src="../../../../../src-files.js"></script><script defer src="../../../../../static.files/main-419f3a3f.js"></script><noscript><link rel="stylesheet" href="../../../../../static.files/noscript-101b5a15.css"></noscript><link rel="alternate icon" type="image/png" href="../../../../../static.files/favicon-32x32-eab170b8.png"><link rel="icon" type="image/svg+xml" href="../../../../../static.files/favicon-044be391.svg"></head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">openmls/schedule/tests_and_kats/kats/</div>key_schedule.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-3"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="doccomment">//! # Known Answer Tests for the key schedule
 <a href=#2 id=2 data-nosnippet>2</a>//!
 <a href=#3 id=3 data-nosnippet>3</a>//! See &lt;https://github.com/mlswg/mls-implementations/blob/master/test-vectors.md&gt;
 <a href=#4 id=4 data-nosnippet>4</a>//! for more description on the test vectors.
@@ -6,7 +6,7 @@
 <a href=#6 id=6 data-nosnippet>6</a>//! If values are not present, they are encoded as empty strings.
 <a href=#7 id=7 data-nosnippet>7</a>
 <a href=#8 id=8 data-nosnippet>8</a></span><span class="kw">use </span>log::info;
-<a href=#9 id=9 data-nosnippet>9</a><span class="kw">use </span>openmls_traits::{random::OpenMlsRand, types::HpkeKeyPair, OpenMlsProvider};
+<a href=#9 id=9 data-nosnippet>9</a><span class="kw">use </span>openmls_traits::{types::HpkeKeyPair, OpenMlsProvider};
 <a href=#10 id=10 data-nosnippet>10</a><span class="kw">use </span>serde::{<span class="self">self</span>, Deserialize, Serialize};
 <a href=#11 id=11 data-nosnippet>11</a><span class="kw">use </span>tls_codec::Serialize <span class="kw">as </span>TlsSerializeTrait;
 <a href=#12 id=12 data-nosnippet>12</a>
@@ -69,7 +69,7 @@
 <a href=#69 id=69 data-nosnippet>69</a>    init_secret: <span class="kw-2">&amp;</span>InitSecret,
 <a href=#70 id=70 data-nosnippet>70</a>    group_id: <span class="kw-2">&amp;</span>[u8],
 <a href=#71 id=71 data-nosnippet>71</a>    epoch: u64,
-<a href=#72 id=72 data-nosnippet>72</a>    crypto: <span class="kw-2">&amp;</span><span class="kw">impl </span>OpenMlsProvider,
+<a href=#72 id=72 data-nosnippet>72</a>    provider: <span class="kw-2">&amp;</span><span class="kw">impl </span>OpenMlsProvider,
 <a href=#73 id=73 data-nosnippet>73</a>) -&gt; (
 <a href=#74 id=74 data-nosnippet>74</a>    Vec&lt;u8&gt;,
 <a href=#75 id=75 data-nosnippet>75</a>    CommitSecret,
@@ -81,21 +81,21 @@
 <a href=#81 id=81 data-nosnippet>81</a>    GroupContext,
 <a href=#82 id=82 data-nosnippet>82</a>    HpkeKeyPair,
 <a href=#83 id=83 data-nosnippet>83</a>) {
-<a href=#84 id=84 data-nosnippet>84</a>    <span class="kw">let </span>tree_hash = crypto
-<a href=#85 id=85 data-nosnippet>85</a>        .rand()
+<a href=#84 id=84 data-nosnippet>84</a>    <span class="kw">let </span>tree_hash = provider
+<a href=#85 id=85 data-nosnippet>85</a>        .crypto()
 <a href=#86 id=86 data-nosnippet>86</a>        .random_vec(ciphersuite.hash_length())
 <a href=#87 id=87 data-nosnippet>87</a>        .expect(<span class="string">"An unexpected error occurred."</span>);
-<a href=#88 id=88 data-nosnippet>88</a>    <span class="kw">let </span>commit_secret = CommitSecret::random(ciphersuite, crypto.rand());
+<a href=#88 id=88 data-nosnippet>88</a>    <span class="kw">let </span>commit_secret = CommitSecret::random(ciphersuite, provider.crypto());
 <a href=#89 id=89 data-nosnippet>89</a>
-<a href=#90 id=90 data-nosnippet>90</a>    <span class="kw">let </span>confirmed_transcript_hash = crypto
-<a href=#91 id=91 data-nosnippet>91</a>        .rand()
+<a href=#90 id=90 data-nosnippet>90</a>    <span class="kw">let </span>confirmed_transcript_hash = provider
+<a href=#91 id=91 data-nosnippet>91</a>        .crypto()
 <a href=#92 id=92 data-nosnippet>92</a>        .random_vec(ciphersuite.hash_length())
 <a href=#93 id=93 data-nosnippet>93</a>        .expect(<span class="string">"An unexpected error occurred."</span>);
 <a href=#94 id=94 data-nosnippet>94</a>
 <a href=#95 id=95 data-nosnippet>95</a>    <span class="comment">// PSK secret can sometimes be the all zero vector
-<a href=#96 id=96 data-nosnippet>96</a>    </span><span class="kw">let </span>a: [u8; <span class="number">1</span>] = crypto.rand().random_array().unwrap();
+<a href=#96 id=96 data-nosnippet>96</a>    </span><span class="kw">let </span>a: [u8; <span class="number">1</span>] = provider.crypto().random_array().unwrap();
 <a href=#97 id=97 data-nosnippet>97</a>    <span class="kw">let </span>psk_secret = <span class="kw">if </span>a[<span class="number">0</span>] &gt; <span class="number">127 </span>{
-<a href=#98 id=98 data-nosnippet>98</a>        PskSecret::from(Secret::random(ciphersuite, crypto.rand()).unwrap())
+<a href=#98 id=98 data-nosnippet>98</a>        PskSecret::from(Secret::random(ciphersuite, provider.crypto()).unwrap())
 <a href=#99 id=99 data-nosnippet>99</a>    } <span class="kw">else </span>{
 <a href=#100 id=100 data-nosnippet>100</a>        PskSecret::from(Secret::zero(ciphersuite))
 <a href=#101 id=101 data-nosnippet>101</a>    };
@@ -110,7 +110,7 @@
 <a href=#110 id=110 data-nosnippet>110</a>    );
 <a href=#111 id=111 data-nosnippet>111</a>
 <a href=#112 id=112 data-nosnippet>112</a>    <span class="kw">let </span>joiner_secret = JoinerSecret::new(
-<a href=#113 id=113 data-nosnippet>113</a>        crypto.crypto(),
+<a href=#113 id=113 data-nosnippet>113</a>        provider.crypto(),
 <a href=#114 id=114 data-nosnippet>114</a>        ciphersuite,
 <a href=#115 id=115 data-nosnippet>115</a>        commit_secret.clone(),
 <a href=#116 id=116 data-nosnippet>116</a>        init_secret,
@@ -119,13 +119,13 @@
 <a href=#119 id=119 data-nosnippet>119</a>    .expect(<span class="string">"Could not create JoinerSecret."</span>);
 <a href=#120 id=120 data-nosnippet>120</a>    <span class="kw">let </span><span class="kw-2">mut </span>key_schedule = KeySchedule::init(
 <a href=#121 id=121 data-nosnippet>121</a>        ciphersuite,
-<a href=#122 id=122 data-nosnippet>122</a>        crypto.crypto(),
+<a href=#122 id=122 data-nosnippet>122</a>        provider.crypto(),
 <a href=#123 id=123 data-nosnippet>123</a>        <span class="kw-2">&amp;</span>joiner_secret,
 <a href=#124 id=124 data-nosnippet>124</a>        psk_secret.clone(),
 <a href=#125 id=125 data-nosnippet>125</a>    )
 <a href=#126 id=126 data-nosnippet>126</a>    .expect(<span class="string">"Could not create KeySchedule."</span>);
 <a href=#127 id=127 data-nosnippet>127</a>    <span class="kw">let </span>welcome_secret = key_schedule
-<a href=#128 id=128 data-nosnippet>128</a>        .welcome(crypto.crypto(), ciphersuite)
+<a href=#128 id=128 data-nosnippet>128</a>        .welcome(provider.crypto(), ciphersuite)
 <a href=#129 id=129 data-nosnippet>129</a>        .expect(<span class="string">"An unexpected error occurred."</span>);
 <a href=#130 id=130 data-nosnippet>130</a>
 <a href=#131 id=131 data-nosnippet>131</a>    <span class="kw">let </span>serialized_group_context = group_context
@@ -133,16 +133,16 @@
 <a href=#133 id=133 data-nosnippet>133</a>        .expect(<span class="string">"Could not serialize group context."</span>);
 <a href=#134 id=134 data-nosnippet>134</a>
 <a href=#135 id=135 data-nosnippet>135</a>    key_schedule
-<a href=#136 id=136 data-nosnippet>136</a>        .add_context(crypto.crypto(), <span class="kw-2">&amp;</span>serialized_group_context)
+<a href=#136 id=136 data-nosnippet>136</a>        .add_context(provider.crypto(), <span class="kw-2">&amp;</span>serialized_group_context)
 <a href=#137 id=137 data-nosnippet>137</a>        .expect(<span class="string">"An unexpected error occurred."</span>);
 <a href=#138 id=138 data-nosnippet>138</a>    <span class="kw">let </span>EpochSecretsResult { epoch_secrets, .. } = key_schedule
-<a href=#139 id=139 data-nosnippet>139</a>        .epoch_secrets(crypto.crypto(), ciphersuite)
+<a href=#139 id=139 data-nosnippet>139</a>        .epoch_secrets(provider.crypto(), ciphersuite)
 <a href=#140 id=140 data-nosnippet>140</a>        .expect(<span class="string">"An unexpected error occurred."</span>);
 <a href=#141 id=141 data-nosnippet>141</a>
 <a href=#142 id=142 data-nosnippet>142</a>    <span class="comment">// Calculate external HPKE key pair
 <a href=#143 id=143 data-nosnippet>143</a>    </span><span class="kw">let </span>external_key_pair = epoch_secrets
 <a href=#144 id=144 data-nosnippet>144</a>        .external_secret()
-<a href=#145 id=145 data-nosnippet>145</a>        .derive_external_keypair(crypto.crypto(), ciphersuite)
+<a href=#145 id=145 data-nosnippet>145</a>        .derive_external_keypair(provider.crypto(), ciphersuite)
 <a href=#146 id=146 data-nosnippet>146</a>        .expect(<span class="string">"An unexpected crypto error occurred."</span>);
 <a href=#147 id=147 data-nosnippet>147</a>
 <a href=#148 id=148 data-nosnippet>148</a>    (
@@ -168,10 +168,10 @@
 <a href=#168 id=168 data-nosnippet>168</a>
 <a href=#169 id=169 data-nosnippet>169</a>    <span class="comment">// Set up setting.
 <a href=#170 id=170 data-nosnippet>170</a>    </span><span class="kw">let </span><span class="kw-2">mut </span>init_secret =
-<a href=#171 id=171 data-nosnippet>171</a>        InitSecret::random(ciphersuite, provider.rand()).expect(<span class="string">"Not enough randomness."</span>);
+<a href=#171 id=171 data-nosnippet>171</a>        InitSecret::random(ciphersuite, provider.crypto()).expect(<span class="string">"Not enough randomness."</span>);
 <a href=#172 id=172 data-nosnippet>172</a>    <span class="kw">let </span>initial_init_secret = init_secret.clone();
 <a href=#173 id=173 data-nosnippet>173</a>    <span class="kw">let </span>group_id = provider
-<a href=#174 id=174 data-nosnippet>174</a>        .rand()
+<a href=#174 id=174 data-nosnippet>174</a>        .crypto()
 <a href=#175 id=175 data-nosnippet>175</a>        .random_vec(<span class="number">16</span>)
 <a href=#176 id=176 data-nosnippet>176</a>        .expect(<span class="string">"An unexpected error occurred."</span>);
 <a href=#177 id=177 data-nosnippet>177</a>

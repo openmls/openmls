@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="generator" content="rustdoc"><meta name="description" content="Source of the Rust file `openmls/src/treesync/node/leaf_node/capabilities.rs`."><title>capabilities.rs - source</title><script>if(window.location.protocol!=="file:")document.head.insertAdjacentHTML("beforeend","SourceSerif4-Regular-6b053e98.ttf.woff2,FiraSans-Italic-81dc35de.woff2,FiraSans-Regular-0fe48ade.woff2,FiraSans-MediumItalic-ccf7e434.woff2,FiraSans-Medium-e1aa3f0a.woff2,SourceCodePro-Regular-8badfe75.ttf.woff2,SourceCodePro-Semibold-aa29a496.ttf.woff2".split(",").map(f=>`<link rel="preload" as="font" type="font/woff2"href="../../../../../static.files/${f}">`).join(""))</script><link rel="stylesheet" href="../../../../../static.files/normalize-9960930a.css"><link rel="stylesheet" href="../../../../../static.files/rustdoc-1e18a8e7.css"><meta name="rustdoc-vars" data-root-path="../../../../../" data-static-root-path="../../../../../static.files/" data-current-crate="openmls" data-themes="" data-resource-suffix="" data-rustdoc-version="1.102.0-nightly (137d1d494 2026-11-22)" data-channel="nightly" data-search-js="search-085293d4.js" data-stringdex-js="stringdex-b5109af9.js" data-settings-js="settings-9b351432.js" ><script src="../../../../../static.files/storage-41dd4d93.js"></script><script defer src="../../../../../static.files/src-script-813739b1.js"></script><script defer src="../../../../../src-files.js"></script><script defer src="../../../../../static.files/main-419f3a3f.js"></script><noscript><link rel="stylesheet" href="../../../../../static.files/noscript-101b5a15.css"></noscript><link rel="alternate icon" type="image/png" href="../../../../../static.files/favicon-32x32-eab170b8.png"><link rel="icon" type="image/svg+xml" href="../../../../../static.files/favicon-044be391.svg"></head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">openmls/treesync/node/leaf_node/</div>capabilities.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-3"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="kw">use </span>std::collections::HashSet;
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="generator" content="rustdoc"><meta name="description" content="Source of the Rust file `openmls/src/treesync/node/leaf_node/capabilities.rs`."><title>capabilities.rs - source</title><script>if(window.location.protocol!=="file:")document.head.insertAdjacentHTML("beforeend","SourceSerif4-Regular-6b053e98.ttf.woff2,FiraSans-Italic-81dc35de.woff2,FiraSans-Regular-0fe48ade.woff2,FiraSans-MediumItalic-ccf7e434.woff2,FiraSans-Medium-e1aa3f0a.woff2,SourceCodePro-Regular-8badfe75.ttf.woff2,SourceCodePro-Semibold-aa29a496.ttf.woff2".split(",").map(f=>`<link rel="preload" as="font" type="font/woff2"href="../../../../../static.files/${f}">`).join(""))</script><link rel="stylesheet" href="../../../../../static.files/normalize-9960930a.css"><link rel="stylesheet" href="../../../../../static.files/rustdoc-1e18a8e7.css"><meta name="rustdoc-vars" data-root-path="../../../../../" data-static-root-path="../../../../../static.files/" data-current-crate="openmls" data-themes="" data-resource-suffix="" data-rustdoc-version="1.102.0-nightly (75a3786af 2026-11-30)" data-channel="nightly" data-search-js="search-085293d4.js" data-stringdex-js="stringdex-b5109af9.js" data-settings-js="settings-9b351432.js" ><script src="../../../../../static.files/storage-41dd4d93.js"></script><script defer src="../../../../../static.files/src-script-813739b1.js"></script><script defer src="../../../../../src-files.js"></script><script defer src="../../../../../static.files/main-419f3a3f.js"></script><noscript><link rel="stylesheet" href="../../../../../static.files/noscript-101b5a15.css"></noscript><link rel="alternate icon" type="image/png" href="../../../../../static.files/favicon-32x32-eab170b8.png"><link rel="icon" type="image/svg+xml" href="../../../../../static.files/favicon-044be391.svg"></head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">openmls/treesync/node/leaf_node/</div>capabilities.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-3"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="kw">use </span>std::collections::HashSet;
 <a href=#2 id=2 data-nosnippet>2</a>
 <a href=#3 id=3 data-nosnippet>3</a><span class="kw">use </span>openmls_traits::{
 <a href=#4 id=4 data-nosnippet>4</a>    crypto::OpenMlsCrypto,
@@ -422,7 +422,7 @@
 <a href=#422 id=422 data-nosnippet>422</a>    /// // Create capabilities with GREASE values injected
 <a href=#423 id=423 data-nosnippet>423</a>    /// let capabilities = Capabilities::builder()
 <a href=#424 id=424 data-nosnippet>424</a>    ///     .build()
-<a href=#425 id=425 data-nosnippet>425</a>    ///     .with_grease(provider.rand());
+<a href=#425 id=425 data-nosnippet>425</a>    ///     .with_grease(provider.crypto());
 <a href=#426 id=426 data-nosnippet>426</a>    ///
 <a href=#427 id=427 data-nosnippet>427</a>    /// // Verify GREASE values were added
 <a href=#428 id=428 data-nosnippet>428</a>    /// assert!(capabilities.ciphersuites().iter().any(|cs| cs.is_grease()));
@@ -430,7 +430,7 @@
 <a href=#430 id=430 data-nosnippet>430</a>    /// assert!(capabilities.proposals().iter().any(|prop| prop.is_grease()));
 <a href=#431 id=431 data-nosnippet>431</a>    /// assert!(capabilities.credentials().iter().any(|cred| cred.is_grease()));
 <a href=#432 id=432 data-nosnippet>432</a>    /// ```
-<a href=#433 id=433 data-nosnippet>433</a>    </span><span class="kw">pub fn </span>with_grease(<span class="kw-2">mut </span><span class="self">self</span>, rand: <span class="kw-2">&amp;</span><span class="kw">impl </span>openmls_traits::random::OpenMlsRand) -&gt; <span class="self">Self </span>{
+<a href=#433 id=433 data-nosnippet>433</a>    </span><span class="kw">pub fn </span>with_grease(<span class="kw-2">mut </span><span class="self">self</span>, crypto: <span class="kw-2">&amp;</span><span class="kw">impl </span>openmls_traits::crypto::OpenMlsCrypto) -&gt; <span class="self">Self </span>{
 <a href=#434 id=434 data-nosnippet>434</a>        <span class="kw">use </span><span class="kw">crate</span>::credentials::CredentialType;
 <a href=#435 id=435 data-nosnippet>435</a>        <span class="kw">use </span><span class="kw">crate</span>::extensions::ExtensionType;
 <a href=#436 id=436 data-nosnippet>436</a>        <span class="kw">use </span><span class="kw">crate</span>::messages::proposals::ProposalType;
@@ -438,25 +438,25 @@
 <a href=#438 id=438 data-nosnippet>438</a>
 <a href=#439 id=439 data-nosnippet>439</a>        <span class="comment">// Add GREASE ciphersuite if none present
 <a href=#440 id=440 data-nosnippet>440</a>        </span><span class="kw">if </span>!<span class="self">self</span>.ciphersuites.iter().any(|cs| cs.is_grease()) {
-<a href=#441 id=441 data-nosnippet>441</a>            <span class="kw">let </span>grease_cs = VerifiableCiphersuite::new(<span class="kw">crate</span>::grease::random_grease_value(rand));
+<a href=#441 id=441 data-nosnippet>441</a>            <span class="kw">let </span>grease_cs = VerifiableCiphersuite::new(<span class="kw">crate</span>::grease::random_grease_value(crypto));
 <a href=#442 id=442 data-nosnippet>442</a>            <span class="self">self</span>.ciphersuites.push(grease_cs);
 <a href=#443 id=443 data-nosnippet>443</a>        }
 <a href=#444 id=444 data-nosnippet>444</a>
 <a href=#445 id=445 data-nosnippet>445</a>        <span class="comment">// Add GREASE extension if none present
 <a href=#446 id=446 data-nosnippet>446</a>        </span><span class="kw">if </span>!<span class="self">self</span>.extensions.iter().any(|ext| ext.is_grease()) {
-<a href=#447 id=447 data-nosnippet>447</a>            <span class="kw">let </span>grease_ext = ExtensionType::Grease(<span class="kw">crate</span>::grease::random_grease_value(rand));
+<a href=#447 id=447 data-nosnippet>447</a>            <span class="kw">let </span>grease_ext = ExtensionType::Grease(<span class="kw">crate</span>::grease::random_grease_value(crypto));
 <a href=#448 id=448 data-nosnippet>448</a>            <span class="self">self</span>.extensions.push(grease_ext);
 <a href=#449 id=449 data-nosnippet>449</a>        }
 <a href=#450 id=450 data-nosnippet>450</a>
 <a href=#451 id=451 data-nosnippet>451</a>        <span class="comment">// Add GREASE proposal if none present
 <a href=#452 id=452 data-nosnippet>452</a>        </span><span class="kw">if </span>!<span class="self">self</span>.proposals.iter().any(|prop| prop.is_grease()) {
-<a href=#453 id=453 data-nosnippet>453</a>            <span class="kw">let </span>grease_prop = ProposalType::Grease(<span class="kw">crate</span>::grease::random_grease_value(rand));
+<a href=#453 id=453 data-nosnippet>453</a>            <span class="kw">let </span>grease_prop = ProposalType::Grease(<span class="kw">crate</span>::grease::random_grease_value(crypto));
 <a href=#454 id=454 data-nosnippet>454</a>            <span class="self">self</span>.proposals.push(grease_prop);
 <a href=#455 id=455 data-nosnippet>455</a>        }
 <a href=#456 id=456 data-nosnippet>456</a>
 <a href=#457 id=457 data-nosnippet>457</a>        <span class="comment">// Add GREASE credential if none present
 <a href=#458 id=458 data-nosnippet>458</a>        </span><span class="kw">if </span>!<span class="self">self</span>.credentials.iter().any(|cred| cred.is_grease()) {
-<a href=#459 id=459 data-nosnippet>459</a>            <span class="kw">let </span>grease_cred = CredentialType::Grease(<span class="kw">crate</span>::grease::random_grease_value(rand));
+<a href=#459 id=459 data-nosnippet>459</a>            <span class="kw">let </span>grease_cred = CredentialType::Grease(<span class="kw">crate</span>::grease::random_grease_value(crypto));
 <a href=#460 id=460 data-nosnippet>460</a>            <span class="self">self</span>.credentials.push(grease_cred);
 <a href=#461 id=461 data-nosnippet>461</a>        }
 <a href=#462 id=462 data-nosnippet>462</a>
@@ -522,14 +522,14 @@
 <a href=#522 id=522 data-nosnippet>522</a>    /// let provider = OpenMlsRustCrypto::default();
 <a href=#523 id=523 data-nosnippet>523</a>    ///
 <a href=#524 id=524 data-nosnippet>524</a>    /// let capabilities = Capabilities::builder()
-<a href=#525 id=525 data-nosnippet>525</a>    ///     .with_grease(provider.rand())
+<a href=#525 id=525 data-nosnippet>525</a>    ///     .with_grease(provider.crypto())
 <a href=#526 id=526 data-nosnippet>526</a>    ///     .build();
 <a href=#527 id=527 data-nosnippet>527</a>    ///
 <a href=#528 id=528 data-nosnippet>528</a>    /// // GREASE values were added
 <a href=#529 id=529 data-nosnippet>529</a>    /// assert!(capabilities.ciphersuites().iter().any(|cs| cs.is_grease()));
 <a href=#530 id=530 data-nosnippet>530</a>    /// ```
-<a href=#531 id=531 data-nosnippet>531</a>    </span><span class="kw">pub fn </span>with_grease(<span class="self">self</span>, rand: <span class="kw-2">&amp;</span><span class="kw">impl </span>openmls_traits::random::OpenMlsRand) -&gt; <span class="self">Self </span>{
-<a href=#532 id=532 data-nosnippet>532</a>        <span class="self">Self</span>(<span class="self">self</span>.<span class="number">0</span>.with_grease(rand))
+<a href=#531 id=531 data-nosnippet>531</a>    </span><span class="kw">pub fn </span>with_grease(<span class="self">self</span>, crypto: <span class="kw-2">&amp;</span><span class="kw">impl </span>openmls_traits::crypto::OpenMlsCrypto) -&gt; <span class="self">Self </span>{
+<a href=#532 id=532 data-nosnippet>532</a>        <span class="self">Self</span>(<span class="self">self</span>.<span class="number">0</span>.with_grease(crypto))
 <a href=#533 id=533 data-nosnippet>533</a>    }
 <a href=#534 id=534 data-nosnippet>534</a>
 <a href=#535 id=535 data-nosnippet>535</a>    <span class="doccomment">/// Builds the [`Capabilities`].

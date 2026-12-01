@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-09f92bb4.js";
+            window.path_to_searchindex_js = "../searchindex-59384397.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-532909b4.js"></script>
@@ -425,7 +425,6 @@ fn setup_group_with_app_data_support&lt;'a, Provider: OpenMlsProvider&gt;(
     // Build and stage the commit
     let commit_bundle = commit_stage
         .build(
-            alice_party.provider.rand(),
             alice_party.provider.crypto(),
             &amp;alice.party.signer,
             |_proposal| true, // accept all proposals

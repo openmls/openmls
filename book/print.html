@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-09f92bb4.js";
+            window.path_to_searchindex_js = "searchindex-59384397.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-532909b4.js"></script>
@@ -185,7 +185,7 @@
 <a href="https://book.openmls.tech"><img src="https://img.shields.io/badge/book-release-blue.svg?style=for-the-badge" alt="Book"></a>
 <label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="https://img.shields.io/badge/rustc-1.94+-blue.svg?style=for-the-badge&amp;logo=rust" alt="Rust Version"><span class="img-wrapper"><img src="https://img.shields.io/badge/rustc-1.94+-blue.svg?style=for-the-badge&amp;logo=rust" alt="Rust Version"></span></label></p>
 <p><em>OpenMLS</em> is a Rust implementation of the Messaging Layer Security (MLS) protocol, as specified in <a href="https://datatracker.ietf.org/doc/html/rfc9420">RFC 9420</a>.
-OpenMLS provides a high-level API to create and manage MLS groups. It supports basic ciphersuites and an interchangeable cryptographic provider, key store, and random number generator.</p>
+OpenMLS provides a high-level API to create and manage MLS groups. It supports basic ciphersuites and an interchangeable cryptographic provider and key store.</p>
 <p>This book provides guidance on using OpenMLS and its <code>MlsGroup</code> API to perform basic group operations, illustrated with examples.</p>
 <!-- Get the rest of the Readme -->
 <h2 id="supported-ciphersuites"><a class="header" href="#supported-ciphersuites">Supported ciphersuites</a></h2>
@@ -680,12 +680,7 @@ If the RatchetTree extension is not included in the <code>GroupInfo</code> as a 
         .leaf_node_parameters(leaf_node_parameters)
         .load_psks(bob_provider.storage())
         .expect("error loading psks")
-        .build(
-            bob_provider.rand(),
-            bob_provider.crypto(),
-            &amp;bob_signer,
-            |_| true,
-        )
+        .build(bob_provider.crypto(), &amp;bob_signer, |_| true)
         .expect("error building external commit")
         .finalize(bob_provider)
         .expect("error finalizing external commit");</code></pre>
@@ -709,7 +704,6 @@ If the RatchetTree extension is not included in the <code>GroupInfo</code> as a 
         .load_psks(alice_provider.storage())
         .expect("error loading psks")
         .build(
-            alice_provider.rand(),
             alice_provider.crypto(),
             &amp;alice_signature_keys,
             |_proposal| true,
@@ -1028,7 +1022,7 @@ directly by value:</p>
 <pre><code class="language-rust no_run noplayground">    // Alice commits a ReInit proposal by value to reinitialize the group as
     // a new group with a fresh group id (and, optionally, a new protocol version,
     // ciphersuite or extensions).
-    let new_group_id = GroupId::random(alice_provider.rand());
+    let new_group_id = GroupId::random(alice_provider.crypto());
     let reinit_proposal = ReInitProposal::new(
         new_group_id.clone(),
         ProtocolVersion::Mls10,
@@ -1043,12 +1037,7 @@ directly by value:</p>
         .add_proposal(Proposal::ReInit(Box::new(reinit_proposal.clone())))
         .load_psks(alice_provider.storage())
         .unwrap()
-        .build(
-            alice_provider.rand(),
-            alice_provider.crypto(),
-            &amp;alice_signer,
-            |_| true,
-        )
+        .build(alice_provider.crypto(), &amp;alice_signer, |_| true)
         .unwrap()
         .stage_commit(alice_provider)
         .unwrap();
@@ -1063,7 +1052,7 @@ directly by value:</p>
 <pre><code class="language-rust no_run noplayground">    // Alice proposes to reinitialize the group as a new group with a fresh
     // group id (and, optionally, a new protocol version, ciphersuite or
     // extensions).
-    let new_group_id = GroupId::random(alice_provider.rand());
+    let new_group_id = GroupId::random(alice_provider.crypto());
     let reinit_proposal = ReInitProposal::new(
         new_group_id.clone(),
         ProtocolVersion::Mls10,
@@ -1081,12 +1070,7 @@ directly by value:</p>
         .consume_proposal_store(true)
         .load_psks(alice_provider.storage())
         .unwrap()
-        .build(
-            alice_provider.rand(),
-            alice_provider.crypto(),
-            &amp;alice_signer,
-            |_| true,
-        )
+        .build(alice_provider.crypto(), &amp;alice_signer, |_| true)
         .unwrap()
         .stage_commit(alice_provider)
         .unwrap();
@@ -2238,7 +2222,6 @@ fn setup_group_with_app_data_support&lt;'a, Provider: OpenMlsProvider&gt;(
     // Build and stage the commit
     let commit_bundle = commit_stage
         .build(
-            alice_party.provider.rand(),
             alice_party.provider.crypto(),
             &amp;alice.party.signer,
             |_proposal| true, // accept all proposals
@@ -2457,11 +2440,11 @@ let provider = OpenMlsRustCrypto::default();
 let capabilities = Capabilities::builder()
     .ciphersuites(vec![ciphersuite])
     .credentials(vec![CredentialType::Basic])
-    .with_grease(provider.rand())
+    .with_grease(provider.crypto())
     .build();
 
 // Or on an existing Capabilities instance
-let capabilities = some_capabilities.with_grease(provider.rand());
+let capabilities = some_capabilities.with_grease(provider.crypto());
 <span class="boring">}</span></code></pre>
 <p>This will add one random GREASE value to each capability list
 (ciphersuites, extensions, proposals, and credentials)
@@ -2474,9 +2457,9 @@ so capabilities built this way still have to state them.</p>
 <pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
 </span><span class="boring">fn main() {
 </span>use openmls::grease::random_grease_value;
-use openmls_rust_crypto::OpenMlsRustCrypto;
+use openmls_rust_crypto::RustCrypto;
 
-let crypto = OpenMlsRustCrypto::default();
+let crypto = RustCrypto::default();
 let grease_value = random_grease_value(&amp;crypto);
 
 // Use in capabilities
@@ -2560,7 +2543,7 @@ let signature_keys = SignatureKeyPair::new(
 let capabilities = Capabilities::builder()
     .ciphersuites(vec![Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519])
     .credentials(vec![CredentialType::Basic])
-    .with_grease(provider.rand())
+    .with_grease(provider.crypto())
     .build();
 
 // Create a KeyPackage with GREASE values
@@ -2673,12 +2656,7 @@ adds Bob. Then, they both merge different commits to add Charlie.</p>
         .propose_adds(vec![bob_kpb.key_package().clone()])
         .load_psks(alice_provider.storage())
         .unwrap()
-        .build(
-            alice_provider.rand(),
-            alice_provider.crypto(),
-            &amp;alice_signature_keys,
-            |_| true,
-        )
+        .build(alice_provider.crypto(), &amp;alice_signature_keys, |_| true)
         .unwrap()
         .stage_commit(alice_provider)
         .unwrap();
@@ -2708,12 +2686,7 @@ adds Bob. Then, they both merge different commits to add Charlie.</p>
         .propose_adds(vec![charlie_kpb.key_package().clone()])
         .load_psks(alice_provider.storage())
         .unwrap()
-        .build(
-            alice_provider.rand(),
-            alice_provider.crypto(),
-            &amp;alice_signature_keys,
-            |_| true,
-        )
+        .build(alice_provider.crypto(), &amp;alice_signature_keys, |_| true)
         .unwrap()
         .stage_commit(alice_provider)
         .unwrap();
@@ -2723,12 +2696,7 @@ adds Bob. Then, they both merge different commits to add Charlie.</p>
         .propose_adds(vec![charlie_kpb.key_package().clone()])
         .load_psks(bob_provider.storage())
         .unwrap()
-        .build(
-            bob_provider.rand(),
-            bob_provider.crypto(),
-            &amp;bob_signature_keys,
-            |_| true,
-        )
+        .build(bob_provider.crypto(), &amp;bob_signature_keys, |_| true)
         .unwrap()
         .stage_commit(bob_provider)
         .unwrap();
@@ -2796,12 +2764,7 @@ Notice how Alice needs to provide a new key package for Bob.</p>
         .provide_key_packages(readded_key_packages)
         .load_psks(alice_provider.storage())
         .unwrap()
-        .build(
-            alice_provider.rand(),
-            alice_provider.crypto(),
-            &amp;alice_signature_keys,
-            |_| true,
-        )
+        .build(alice_provider.crypto(), &amp;alice_signature_keys, |_| true)
         .unwrap()
         .stage_commit(alice_provider)
         .unwrap();
@@ -2861,12 +2824,7 @@ adds Bob. Then, they both merge different commits to add Charlie.</p>
         .propose_adds(vec![bob_kpb.key_package().clone()])
         .load_psks(alice_provider.storage())
         .unwrap()
-        .build(
-            alice_provider.rand(),
-            alice_provider.crypto(),
-            &amp;alice_signature_keys,
-            |_| true,
-        )
+        .build(alice_provider.crypto(), &amp;alice_signature_keys, |_| true)
         .unwrap()
         .stage_commit(alice_provider)
         .unwrap();
@@ -2896,12 +2854,7 @@ adds Bob. Then, they both merge different commits to add Charlie.</p>
         .propose_adds(vec![charlie_kpb.key_package().clone()])
         .load_psks(alice_provider.storage())
         .unwrap()
-        .build(
-            alice_provider.rand(),
-            alice_provider.crypto(),
-            &amp;alice_signature_keys,
-            |_| true,
-        )
+        .build(alice_provider.crypto(), &amp;alice_signature_keys, |_| true)
         .unwrap()
         .stage_commit(alice_provider)
         .unwrap();
@@ -2911,12 +2864,7 @@ adds Bob. Then, they both merge different commits to add Charlie.</p>
         .propose_adds(vec![charlie_kpb.key_package().clone()])
         .load_psks(bob_provider.storage())
         .unwrap()
-        .build(
-            bob_provider.rand(),
-            bob_provider.crypto(),
-            &amp;bob_signature_keys,
-            |_| true,
-        )
+        .build(bob_provider.crypto(), &amp;bob_signature_keys, |_| true)
         .unwrap()
         .stage_commit(bob_provider)
         .unwrap();
@@ -3184,7 +3132,7 @@ wrong parent epoch.</p>
 <p>OpenMLS defines several traits that have to be implemented to use
 OpenMLS.
 The main goal is to allow OpenMLS to use different implementations for its
-cryptographic primitives, persistence, and random number generation.
+cryptographic primitives and persistence.
 This should make it possible to plug in anything from <a href="https://www.w3.org/TR/WebCryptoAPI/">WebCrypto</a> to secure
 enclaves.</p>
 <ul>
@@ -3242,7 +3190,7 @@ as well.</p>
 within OpenMLS.
 Please ensure you know what you’re doing when implementing your own versions.</strong></p>
 </blockquote>
-<p>Because implementing the <code>OpenMLSCryptoProvider</code> is challenging, requires
+<p>Because implementing the <code>OpenMlsCrypto</code> trait is challenging, requires
 tremendous care, and is not what the average OpenMLS consumer wants to (or should)
 do, we provide two implementations that can be used.</p>
 <ul>
@@ -3298,24 +3246,7 @@ MLKEM1024-P384 hybrid KEMs.</li>
 <li>(2) libcrux has no ECDSA P-384 implementation yet.</li>
 </ul>
 <h2 id="the-traits"><a class="header" href="#the-traits">The Traits</a></h2>
-<p>There are 4 different traits defined in the <a href="https://crates.io/crates/openmls_traits">OpenMLS traits crate</a>.</p>
-<h3 id="openmlsrand"><a class="header" href="#openmlsrand">OpenMlsRand</a></h3>
-<p>This trait defines two functions to generate arrays and vectors, and is used by
-OpenMLS to generate randomness for key generation and random identifiers.
-While there is the commonly used <a href="https://crates.io/crates/rand">rand crate</a>, not all implementations use it.
-OpenMLS, therefore, defines its own randomness trait that needs to be implemented
-by an OpenMLS crypto provider.
-It simply needs to implement two functions to generate cryptographically secure
-randomness and store it in an array or vector.</p>
-<pre><code class="language-rust no_run noplayground">pub trait OpenMlsRand {
-    type Error: std::error::Error + Debug;
-
-    /// Fill an array with random bytes.
-    fn random_array&lt;const N: usize&gt;(&amp;self) -&gt; Result&lt;[u8; N], Self::Error&gt;;
-
-    /// Fill a vector of length `len` with bytes.
-    fn random_vec(&amp;self, len: usize) -&gt; Result&lt;Vec&lt;u8&gt;, Self::Error&gt;;
-}</code></pre>
+<p>There are 3 different traits defined in the <a href="https://crates.io/crates/openmls_traits">OpenMLS traits crate</a>.</p>
 <h3 id="openmlscrypto"><a class="header" href="#openmlscrypto">OpenMlsCrypto</a></h3>
 <p>This trait defines all cryptographic functions required by OpenMLS. In particular:</p>
 <ul>
@@ -3324,6 +3255,7 @@ randomness and store it in an array or vector.</p>
 <li>AEAD</li>
 <li>Signatures</li>
 <li>HPKE</li>
+<li>Randomness</li>
 </ul>
 <h3 id="storageprovider"><a class="header" href="#storageprovider">StorageProvider</a></h3>
 <p>This trait defines an API for a storage backend that is used for all OpenMLS
@@ -3447,7 +3379,6 @@ the public OpenMLS API.
 Some OpenMLS APIs require only one of the sub-traits, though.</p>
 <pre><code class="language-rust no_run noplayground">pub trait OpenMlsProvider {
     type CryptoProvider: crypto::OpenMlsCrypto;
-    type RandProvider: random::OpenMlsRand;
     type StorageProvider: storage::StorageProvider&lt;{ storage::CURRENT_VERSION }&gt;;
 
     // Get the storage provider.
@@ -3455,15 +3386,12 @@ Some OpenMLS APIs require only one of the sub-traits, though.</p>
 
     /// Get the crypto provider.
     fn crypto(&amp;self) -&gt; &amp;Self::CryptoProvider;
-
-    /// Get the randomness provider.
-    fn rand(&amp;self) -&gt; &amp;Self::RandProvider;
 }</code></pre>
 <h2 id="implementation-notes"><a class="header" href="#implementation-notes">Implementation Notes</a></h2>
 <p>It is not necessary to implement all sub-traits if one functionality is missing.
 Suppose you want to use a persisting storage provider. In that case, it is
 sufficient to do a new implementation of the <code>StorageProvider</code> trait and
-combine it with one of the provided crypto and randomness trait implementations.</p>
+combine it with one of the provided crypto trait implementations.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="external-types"><a class="header" href="#external-types">External Types</a></h1>
 <p>For interoperability, this crate also defines several types and algorithm
@@ -4135,7 +4063,7 @@ bound the damage of a compromise, mark a commit on the emulation group:</p>
     .derivation_epoch(true)
     .force_self_update(true)
     .load_psks(provider.storage())?
-    .build(provider.rand(), provider.crypto(), &amp;emulator_signer, |_| true)?
+    .build(provider.crypto(), &amp;emulator_signer, |_| true)?
     .stage_commit(provider)?;</code></pre>
 <p>The marker travels in the commit’s Safe AAD, so the emulation group’s
 GroupContext has to require Safe AAD framing. Like all actions, the marker
@@ -4188,7 +4116,7 @@ encrypted <code>DerivationInfo</code> in the leaf:</p>
     .commit_builder()
     .vc_emulation(provider.crypto(), provider.storage(), emulator_group.group_id())?
     .load_psks(provider.storage())?
-    .build(provider.rand(), provider.crypto(), &amp;vc_signer, |_| true)?
+    .build(provider.crypto(), &amp;vc_signer, |_| true)?
     .stage_commit(provider)?;
 
 main_group.merge_pending_commit(provider)?;
@@ -4237,7 +4165,7 @@ confirmation data:</p>
     .commit_builder()
     .vc_emulation(provider.crypto(), provider.storage(), emulator_group.group_id())?
     .load_psks(provider.storage())?
-    .build(provider.rand(), provider.crypto(), &amp;vc_signer, |_| true)?
+    .build(provider.crypto(), &amp;vc_signer, |_| true)?
     .stage_commit(provider)?;
 
 if let Some(confirmation) = bundle.take_confirmation() {

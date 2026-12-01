@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-09f92bb4.js";
+            window.path_to_searchindex_js = "../searchindex-59384397.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-532909b4.js"></script>
@@ -180,7 +180,7 @@
 within OpenMLS.
 Please ensure you know what you’re doing when implementing your own versions.</strong></p>
 </blockquote>
-<p>Because implementing the <code>OpenMLSCryptoProvider</code> is challenging, requires
+<p>Because implementing the <code>OpenMlsCrypto</code> trait is challenging, requires
 tremendous care, and is not what the average OpenMLS consumer wants to (or should)
 do, we provide two implementations that can be used.</p>
 <ul>
@@ -236,24 +236,7 @@ MLKEM1024-P384 hybrid KEMs.</li>
 <li>(2) libcrux has no ECDSA P-384 implementation yet.</li>
 </ul>
 <h2 id="the-traits"><a class="header" href="#the-traits">The Traits</a></h2>
-<p>There are 4 different traits defined in the <a href="https://crates.io/crates/openmls_traits">OpenMLS traits crate</a>.</p>
-<h3 id="openmlsrand"><a class="header" href="#openmlsrand">OpenMlsRand</a></h3>
-<p>This trait defines two functions to generate arrays and vectors, and is used by
-OpenMLS to generate randomness for key generation and random identifiers.
-While there is the commonly used <a href="https://crates.io/crates/rand">rand crate</a>, not all implementations use it.
-OpenMLS, therefore, defines its own randomness trait that needs to be implemented
-by an OpenMLS crypto provider.
-It simply needs to implement two functions to generate cryptographically secure
-randomness and store it in an array or vector.</p>
-<pre><code class="language-rust no_run noplayground">pub trait OpenMlsRand {
-    type Error: std::error::Error + Debug;
-
-    /// Fill an array with random bytes.
-    fn random_array&lt;const N: usize&gt;(&amp;self) -&gt; Result&lt;[u8; N], Self::Error&gt;;
-
-    /// Fill a vector of length `len` with bytes.
-    fn random_vec(&amp;self, len: usize) -&gt; Result&lt;Vec&lt;u8&gt;, Self::Error&gt;;
-}</code></pre>
+<p>There are 3 different traits defined in the <a href="https://crates.io/crates/openmls_traits">OpenMLS traits crate</a>.</p>
 <h3 id="openmlscrypto"><a class="header" href="#openmlscrypto">OpenMlsCrypto</a></h3>
 <p>This trait defines all cryptographic functions required by OpenMLS. In particular:</p>
 <ul>
@@ -262,6 +245,7 @@ randomness and store it in an array or vector.</p>
 <li>AEAD</li>
 <li>Signatures</li>
 <li>HPKE</li>
+<li>Randomness</li>
 </ul>
 <h3 id="storageprovider"><a class="header" href="#storageprovider">StorageProvider</a></h3>
 <p>This trait defines an API for a storage backend that is used for all OpenMLS
@@ -385,7 +369,6 @@ the public OpenMLS API.
 Some OpenMLS APIs require only one of the sub-traits, though.</p>
 <pre><code class="language-rust no_run noplayground">pub trait OpenMlsProvider {
     type CryptoProvider: crypto::OpenMlsCrypto;
-    type RandProvider: random::OpenMlsRand;
     type StorageProvider: storage::StorageProvider&lt;{ storage::CURRENT_VERSION }&gt;;
 
     // Get the storage provider.
@@ -393,15 +376,12 @@ Some OpenMLS APIs require only one of the sub-traits, though.</p>
 
     /// Get the crypto provider.
     fn crypto(&amp;self) -&gt; &amp;Self::CryptoProvider;
-
-    /// Get the randomness provider.
-    fn rand(&amp;self) -&gt; &amp;Self::RandProvider;
 }</code></pre>
 <h2 id="implementation-notes"><a class="header" href="#implementation-notes">Implementation Notes</a></h2>
 <p>It is not necessary to implement all sub-traits if one functionality is missing.
 Suppose you want to use a persisting storage provider. In that case, it is
 sufficient to do a new implementation of the <code>StorageProvider</code> trait and
-combine it with one of the provided crypto and randomness trait implementations.</p>
+combine it with one of the provided crypto trait implementations.</p>
 
                     </main>
 

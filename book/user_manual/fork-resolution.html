@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-09f92bb4.js";
+            window.path_to_searchindex_js = "../searchindex-59384397.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-532909b4.js"></script>
@@ -207,12 +207,7 @@ adds Bob. Then, they both merge different commits to add Charlie.</p>
         .propose_adds(vec![bob_kpb.key_package().clone()])
         .load_psks(alice_provider.storage())
         .unwrap()
-        .build(
-            alice_provider.rand(),
-            alice_provider.crypto(),
-            &amp;alice_signature_keys,
-            |_| true,
-        )
+        .build(alice_provider.crypto(), &amp;alice_signature_keys, |_| true)
         .unwrap()
         .stage_commit(alice_provider)
         .unwrap();
@@ -242,12 +237,7 @@ adds Bob. Then, they both merge different commits to add Charlie.</p>
         .propose_adds(vec![charlie_kpb.key_package().clone()])
         .load_psks(alice_provider.storage())
         .unwrap()
-        .build(
-            alice_provider.rand(),
-            alice_provider.crypto(),
-            &amp;alice_signature_keys,
-            |_| true,
-        )
+        .build(alice_provider.crypto(), &amp;alice_signature_keys, |_| true)
         .unwrap()
         .stage_commit(alice_provider)
         .unwrap();
@@ -257,12 +247,7 @@ adds Bob. Then, they both merge different commits to add Charlie.</p>
         .propose_adds(vec![charlie_kpb.key_package().clone()])
         .load_psks(bob_provider.storage())
         .unwrap()
-        .build(
-            bob_provider.rand(),
-            bob_provider.crypto(),
-            &amp;bob_signature_keys,
-            |_| true,
-        )
+        .build(bob_provider.crypto(), &amp;bob_signature_keys, |_| true)
         .unwrap()
         .stage_commit(bob_provider)
         .unwrap();
@@ -330,12 +315,7 @@ Notice how Alice needs to provide a new key package for Bob.</p>
         .provide_key_packages(readded_key_packages)
         .load_psks(alice_provider.storage())
         .unwrap()
-        .build(
-            alice_provider.rand(),
-            alice_provider.crypto(),
-            &amp;alice_signature_keys,
-            |_| true,
-        )
+        .build(alice_provider.crypto(), &amp;alice_signature_keys, |_| true)
         .unwrap()
         .stage_commit(alice_provider)
         .unwrap();
@@ -395,12 +375,7 @@ adds Bob. Then, they both merge different commits to add Charlie.</p>
         .propose_adds(vec![bob_kpb.key_package().clone()])
         .load_psks(alice_provider.storage())
         .unwrap()
-        .build(
-            alice_provider.rand(),
-            alice_provider.crypto(),
-            &amp;alice_signature_keys,
-            |_| true,
-        )
+        .build(alice_provider.crypto(), &amp;alice_signature_keys, |_| true)
         .unwrap()
         .stage_commit(alice_provider)
         .unwrap();
@@ -430,12 +405,7 @@ adds Bob. Then, they both merge different commits to add Charlie.</p>
         .propose_adds(vec![charlie_kpb.key_package().clone()])
         .load_psks(alice_provider.storage())
         .unwrap()
-        .build(
-            alice_provider.rand(),
-            alice_provider.crypto(),
-            &amp;alice_signature_keys,
-            |_| true,
-        )
+        .build(alice_provider.crypto(), &amp;alice_signature_keys, |_| true)
         .unwrap()
         .stage_commit(alice_provider)
         .unwrap();
@@ -445,12 +415,7 @@ adds Bob. Then, they both merge different commits to add Charlie.</p>
         .propose_adds(vec![charlie_kpb.key_package().clone()])
         .load_psks(bob_provider.storage())
         .unwrap()
-        .build(
-            bob_provider.rand(),
-            bob_provider.crypto(),
-            &amp;bob_signature_keys,
-            |_| true,
-        )
+        .build(bob_provider.crypto(), &amp;bob_signature_keys, |_| true)
         .unwrap()
         .stage_commit(bob_provider)
         .unwrap();

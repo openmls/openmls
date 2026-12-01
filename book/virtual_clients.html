@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-09f92bb4.js";
+            window.path_to_searchindex_js = "searchindex-59384397.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-532909b4.js"></script>
@@ -316,7 +316,7 @@ bound the damage of a compromise, mark a commit on the emulation group:</p>
     .derivation_epoch(true)
     .force_self_update(true)
     .load_psks(provider.storage())?
-    .build(provider.rand(), provider.crypto(), &amp;emulator_signer, |_| true)?
+    .build(provider.crypto(), &amp;emulator_signer, |_| true)?
     .stage_commit(provider)?;</code></pre>
 <p>The marker travels in the commit’s Safe AAD, so the emulation group’s
 GroupContext has to require Safe AAD framing. Like all actions, the marker
@@ -369,7 +369,7 @@ encrypted <code>DerivationInfo</code> in the leaf:</p>
     .commit_builder()
     .vc_emulation(provider.crypto(), provider.storage(), emulator_group.group_id())?
     .load_psks(provider.storage())?
-    .build(provider.rand(), provider.crypto(), &amp;vc_signer, |_| true)?
+    .build(provider.crypto(), &amp;vc_signer, |_| true)?
     .stage_commit(provider)?;
 
 main_group.merge_pending_commit(provider)?;
@@ -418,7 +418,7 @@ confirmation data:</p>
     .commit_builder()
     .vc_emulation(provider.crypto(), provider.storage(), emulator_group.group_id())?
     .load_psks(provider.storage())?
-    .build(provider.rand(), provider.crypto(), &amp;vc_signer, |_| true)?
+    .build(provider.crypto(), &amp;vc_signer, |_| true)?
     .stage_commit(provider)?;
 
 if let Some(confirmation) = bundle.take_confirmation() {

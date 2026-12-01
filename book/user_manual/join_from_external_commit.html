@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-09f92bb4.js";
+            window.path_to_searchindex_js = "../searchindex-59384397.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-532909b4.js"></script>
@@ -213,12 +213,7 @@ If the RatchetTree extension is not included in the <code>GroupInfo</code> as a 
         .leaf_node_parameters(leaf_node_parameters)
         .load_psks(bob_provider.storage())
         .expect("error loading psks")
-        .build(
-            bob_provider.rand(),
-            bob_provider.crypto(),
-            &amp;bob_signer,
-            |_| true,
-        )
+        .build(bob_provider.crypto(), &amp;bob_signer, |_| true)
         .expect("error building external commit")
         .finalize(bob_provider)
         .expect("error finalizing external commit");</code></pre>

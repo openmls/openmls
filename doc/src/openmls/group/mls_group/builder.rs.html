@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="generator" content="rustdoc"><meta name="description" content="Source of the Rust file `openmls/src/group/mls_group/builder.rs`."><title>builder.rs - source</title><script>if(window.location.protocol!=="file:")document.head.insertAdjacentHTML("beforeend","SourceSerif4-Regular-6b053e98.ttf.woff2,FiraSans-Italic-81dc35de.woff2,FiraSans-Regular-0fe48ade.woff2,FiraSans-MediumItalic-ccf7e434.woff2,FiraSans-Medium-e1aa3f0a.woff2,SourceCodePro-Regular-8badfe75.ttf.woff2,SourceCodePro-Semibold-aa29a496.ttf.woff2".split(",").map(f=>`<link rel="preload" as="font" type="font/woff2"href="../../../../static.files/${f}">`).join(""))</script><link rel="stylesheet" href="../../../../static.files/normalize-9960930a.css"><link rel="stylesheet" href="../../../../static.files/rustdoc-1e18a8e7.css"><meta name="rustdoc-vars" data-root-path="../../../../" data-static-root-path="../../../../static.files/" data-current-crate="openmls" data-themes="" data-resource-suffix="" data-rustdoc-version="1.102.0-nightly (137d1d494 2026-11-22)" data-channel="nightly" data-search-js="search-085293d4.js" data-stringdex-js="stringdex-b5109af9.js" data-settings-js="settings-9b351432.js" ><script src="../../../../static.files/storage-41dd4d93.js"></script><script defer src="../../../../static.files/src-script-813739b1.js"></script><script defer src="../../../../src-files.js"></script><script defer src="../../../../static.files/main-419f3a3f.js"></script><noscript><link rel="stylesheet" href="../../../../static.files/noscript-101b5a15.css"></noscript><link rel="alternate icon" type="image/png" href="../../../../static.files/favicon-32x32-eab170b8.png"><link rel="icon" type="image/svg+xml" href="../../../../static.files/favicon-044be391.svg"></head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">openmls/group/mls_group/</div>builder.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-3"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="kw">use </span>openmls_traits::{crypto::OpenMlsCrypto, signatures::Signer, types::Ciphersuite};
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="generator" content="rustdoc"><meta name="description" content="Source of the Rust file `openmls/src/group/mls_group/builder.rs`."><title>builder.rs - source</title><script>if(window.location.protocol!=="file:")document.head.insertAdjacentHTML("beforeend","SourceSerif4-Regular-6b053e98.ttf.woff2,FiraSans-Italic-81dc35de.woff2,FiraSans-Regular-0fe48ade.woff2,FiraSans-MediumItalic-ccf7e434.woff2,FiraSans-Medium-e1aa3f0a.woff2,SourceCodePro-Regular-8badfe75.ttf.woff2,SourceCodePro-Semibold-aa29a496.ttf.woff2".split(",").map(f=>`<link rel="preload" as="font" type="font/woff2"href="../../../../static.files/${f}">`).join(""))</script><link rel="stylesheet" href="../../../../static.files/normalize-9960930a.css"><link rel="stylesheet" href="../../../../static.files/rustdoc-1e18a8e7.css"><meta name="rustdoc-vars" data-root-path="../../../../" data-static-root-path="../../../../static.files/" data-current-crate="openmls" data-themes="" data-resource-suffix="" data-rustdoc-version="1.102.0-nightly (75a3786af 2026-11-30)" data-channel="nightly" data-search-js="search-085293d4.js" data-stringdex-js="stringdex-b5109af9.js" data-settings-js="settings-9b351432.js" ><script src="../../../../static.files/storage-41dd4d93.js"></script><script defer src="../../../../static.files/src-script-813739b1.js"></script><script defer src="../../../../src-files.js"></script><script defer src="../../../../static.files/main-419f3a3f.js"></script><noscript><link rel="stylesheet" href="../../../../static.files/noscript-101b5a15.css"></noscript><link rel="alternate icon" type="image/png" href="../../../../static.files/favicon-32x32-eab170b8.png"><link rel="icon" type="image/svg+xml" href="../../../../static.files/favicon-044be391.svg"></head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">openmls/group/mls_group/</div>builder.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-3"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="kw">use </span>openmls_traits::{crypto::OpenMlsCrypto, signatures::Signer, types::Ciphersuite};
 <a href=#2 id=2 data-nosnippet>2</a><span class="kw">use </span>tls_codec::Serialize;
 <a href=#3 id=3 data-nosnippet>3</a>
 <a href=#4 id=4 data-nosnippet>4</a><span class="attr">#[cfg(feature = <span class="string">"extensions-draft"</span>)]
@@ -157,7 +157,7 @@
 <a href=#157 id=157 data-nosnippet>157</a>            .unwrap_or_else(|| <span class="self">self</span>.mls_group_create_config_builder.build());
 <a href=#158 id=158 data-nosnippet>158</a>        <span class="kw">let </span>group_id = <span class="self">self
 <a href=#159 id=159 data-nosnippet>159</a>            </span>.group_id
-<a href=#160 id=160 data-nosnippet>160</a>            .unwrap_or_else(|| GroupId::random(provider.rand()));
+<a href=#160 id=160 data-nosnippet>160</a>            .unwrap_or_else(|| GroupId::random(provider.crypto()));
 <a href=#161 id=161 data-nosnippet>161</a>        <span class="kw">let </span>ciphersuite = mls_group_create_config.ciphersuite;
 <a href=#162 id=162 data-nosnippet>162</a>
 <a href=#163 id=163 data-nosnippet>163</a>        provider
@@ -222,7 +222,7 @@
 <a href=#222 id=222 data-nosnippet>222</a>            provider.crypto(),
 <a href=#223 id=223 data-nosnippet>223</a>            ciphersuite,
 <a href=#224 id=224 data-nosnippet>224</a>            commit_secret,
-<a href=#225 id=225 data-nosnippet>225</a>            <span class="kw-2">&amp;</span>InitSecret::random(ciphersuite, provider.rand())
+<a href=#225 id=225 data-nosnippet>225</a>            <span class="kw-2">&amp;</span>InitSecret::random(ciphersuite, provider.crypto())
 <a href=#226 id=226 data-nosnippet>226</a>                .map_err(LibraryError::unexpected_crypto_error)<span class="question-mark">?</span>,
 <a href=#227 id=227 data-nosnippet>227</a>            <span class="kw-2">&amp;</span>serialized_group_context,
 <a href=#228 id=228 data-nosnippet>228</a>        )
@@ -570,7 +570,7 @@
 <a href=#570 id=570 data-nosnippet>570</a>
 <a href=#571 id=571 data-nosnippet>571</a>        <span class="kw">let </span><span class="kw-2">mut </span>builder = group
 <a href=#572 id=572 data-nosnippet>572</a>            .commit_builder()
-<a href=#573 id=573 data-nosnippet>573</a>            .branch(provider.rand(), <span class="kw-2">&amp;</span><span class="self">self</span>.branch_info)<span class="question-mark">?
+<a href=#573 id=573 data-nosnippet>573</a>            .branch(provider.crypto(), <span class="kw-2">&amp;</span><span class="self">self</span>.branch_info)<span class="question-mark">?
 <a href=#574 id=574 data-nosnippet>574</a>            </span>.propose_adds(new_members)
 <a href=#575 id=575 data-nosnippet>575</a>            .leaf_node_lifetime_policy(<span class="self">self</span>.lifetime_policy);
 <a href=#576 id=576 data-nosnippet>576</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(extensions) = <span class="self">self</span>.extensions {
@@ -582,7 +582,7 @@
 <a href=#582 id=582 data-nosnippet>582</a>        <span class="kw">let </span>bundle = builder
 <a href=#583 id=583 data-nosnippet>583</a>            .load_psks(provider.storage())
 <a href=#584 id=584 data-nosnippet>584</a>            .<span class="kw">await</span><span class="question-mark">?
-<a href=#585 id=585 data-nosnippet>585</a>            </span>.build(provider.rand(), provider.crypto(), signer, |<span class="kw">_</span>| <span class="bool-val">true</span>)<span class="question-mark">?
+<a href=#585 id=585 data-nosnippet>585</a>            </span>.build(provider.crypto(), signer, |<span class="kw">_</span>| <span class="bool-val">true</span>)<span class="question-mark">?
 <a href=#586 id=586 data-nosnippet>586</a>            </span>.stage_commit(provider)
 <a href=#587 id=587 data-nosnippet>587</a>            .<span class="kw">await</span><span class="question-mark">?</span>;
 <a href=#588 id=588 data-nosnippet>588</a>
@@ -670,7 +670,7 @@
 <a href=#670 id=670 data-nosnippet>670</a>        <span class="kw">let </span><span class="kw-2">mut </span>commit_builder = group
 <a href=#671 id=671 data-nosnippet>671</a>            .commit_builder()
 <a href=#672 id=672 data-nosnippet>672</a>            .reinit(
-<a href=#673 id=673 data-nosnippet>673</a>                provider.rand(),
+<a href=#673 id=673 data-nosnippet>673</a>                provider.crypto(),
 <a href=#674 id=674 data-nosnippet>674</a>                old_group_id,
 <a href=#675 id=675 data-nosnippet>675</a>                old_group_epoch,
 <a href=#676 id=676 data-nosnippet>676</a>                resumption_psk_secret,
@@ -682,7 +682,7 @@
 <a href=#682 id=682 data-nosnippet>682</a>        <span class="kw">let </span>bundle = commit_builder
 <a href=#683 id=683 data-nosnippet>683</a>            .load_psks(provider.storage())
 <a href=#684 id=684 data-nosnippet>684</a>            .<span class="kw">await</span><span class="question-mark">?
-<a href=#685 id=685 data-nosnippet>685</a>            </span>.build(provider.rand(), provider.crypto(), signer, |<span class="kw">_</span>| <span class="bool-val">true</span>)<span class="question-mark">?
+<a href=#685 id=685 data-nosnippet>685</a>            </span>.build(provider.crypto(), signer, |<span class="kw">_</span>| <span class="bool-val">true</span>)<span class="question-mark">?
 <a href=#686 id=686 data-nosnippet>686</a>            </span>.stage_commit(provider)
 <a href=#687 id=687 data-nosnippet>687</a>            .<span class="kw">await</span><span class="question-mark">?</span>;
 <a href=#688 id=688 data-nosnippet>688</a>
