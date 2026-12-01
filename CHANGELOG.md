@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Changed
+
+- [#2235](https://github.com/openmls/openmls/pull/2235): `MlsGroup::create_message` (the non-`virtual-clients-draft` build) now returns `CreateMessageError<Provider::StorageError>` instead of the non-generic `CreateMessageError`, so it can report the specific storage error. `CreateMessageError` gained a `StorageError(StorageError)` variant.
+
+### Fixed
+
+- [#2235](https://github.com/openmls/openmls/pull/2235): A storage-provider failure while framing an outgoing message (application message via `MlsGroup::create_message`, or any proposal/commit/external-commit/self-removal handshake message) previously surfaced as a misleading `LibraryError::custom("Malformed plaintext")` instead of the real cause. It now surfaces via the affected error type's existing storage-error variant (e.g. `CommitBuilderStageError::KeyStoreError`, `ProposeAddMemberError::StorageError`).
+
 ## 0.10.0 (2026-11-23)
 
 ### Added
