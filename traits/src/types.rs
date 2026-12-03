@@ -852,4 +852,54 @@ mod tests {
         };
         assert_eq!(decoded, expected);
     }
+
+    #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
+    #[test]
+    fn pq_ciphersuites_match_draft_tables() {
+        use Ciphersuite::*;
+        use HashType::*;
+
+        // Tables 1 and 2 of draft-ietf-mls-pq-ciphersuites-08, with the TLS
+        // signature scheme values for the signature column.
+        // (code point, ciphersuite, KEM, KDF, AEAD, hash, signature scheme)
+        #[rustfmt::skip]
+        let table = [
+            (0x0010, MLS_128_MLKEM768X25519_AES128GCM_SHA256_Ed25519,        0x647a, 0x0001, 0x0001, Sha2_256, 0x0807),
+            (0x0011, MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519,        0x647a, 0x0002, 0x0002, Sha2_384, 0x0807),
+            (0x0012, MLS_128_MLKEM768P256_AES128GCM_SHA256_P256,             0x0050, 0x0001, 0x0001, Sha2_256, 0x0403),
+            (0x0013, MLS_128_MLKEM768P256_AES256GCM_SHA384_P256,             0x0050, 0x0002, 0x0002, Sha2_384, 0x0403),
+            (0x0014, MLS_192_MLKEM1024P384_AES256GCM_SHA384_P384,            0x0051, 0x0002, 0x0002, Sha2_384, 0x0503),
+            (0x0015, MLS_128_MLKEM768_AES256GCM_SHA384_Ed25519,              0x0041, 0x0002, 0x0002, Sha2_384, 0x0807),
+            (0x0016, MLS_128_MLKEM768_AES256GCM_SHA384_P256,                 0x0041, 0x0002, 0x0002, Sha2_384, 0x0403),
+            (0x0017, MLS_192_MLKEM1024_AES256GCM_SHA384_P384,                0x0042, 0x0002, 0x0002, Sha2_384, 0x0503),
+            (0x0020, MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44, 0x647a, 0x0002, 0x0003, Sha2_384, 0x0904),
+            (0x0021, MLS_192_MLKEM768_AES256GCM_SHA384_MLDSA65,              0x0041, 0x0002, 0x0002, Sha2_384, 0x0905),
+            (0x0022, MLS_256_MLKEM1024_AES256GCM_SHA384_MLDSA87,             0x0042, 0x0002, 0x0002, Sha2_384, 0x0906),
+        ];
+
+        for (code_point, ciphersuite, kem, kdf, aead, hash, signature) in table {
+            assert_eq!(Ciphersuite::try_from(code_point).ok(), Some(ciphersuite));
+            assert_eq!(
+                ciphersuite.hpke_kem_algorithm() as u16,
+                kem,
+                "{ciphersuite}"
+            );
+            assert_eq!(
+                ciphersuite.hpke_kdf_algorithm() as u16,
+                kdf,
+                "{ciphersuite}"
+            );
+            assert_eq!(
+                ciphersuite.hpke_aead_algorithm() as u16,
+                aead,
+                "{ciphersuite}"
+            );
+            assert_eq!(ciphersuite.hash_algorithm(), hash, "{ciphersuite}");
+            assert_eq!(
+                ciphersuite.signature_algorithm() as u16,
+                signature,
+                "{ciphersuite}"
+            );
+        }
+    }
 }
