@@ -31,8 +31,8 @@ Supported ciphersuites
 **Post-quantum ciphersuites**
 With the `draft-ietf-mls-pq-ciphersuites` feature, both providers additionally
 support ciphersuites from [draft-ietf-mls-pq-ciphersuites]. OpenMLS uses the
-code points that the draft asks IANA to register. They may still change as
-the draft changes.
+code points that revision -08 of the draft asks IANA to register. They may
+still change as the draft changes.
 
 | Ciphersuite                                            | Code point | Rust Crypto | Libcrux |
 | ------------------------------------------------------ | ---------- | ----------- | ------- |
