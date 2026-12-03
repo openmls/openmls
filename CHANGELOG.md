@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- [#2328](https://github.com/openmls/openmls/pull/2328): Added `OpenMlsCrypto::random_array` and `OpenMlsCrypto::random_vec` methods that were previously part of the now-removed `OpenMlsRand` trait.
+
+### Changed
+
+- [#2328](https://github.com/openmls/openmls/pull/2328): All former consumers of `&impl OpenMlsRand` now accept `&impl OpenMlsCrypto` instead. Functions that consumed both now only accept one `&impl OpenMlsCrypto`. This change affects the signatures of `random_grease_value`, `Capabilities::with_grease`, `CapabilitiesBuilder::with_grease`, `CommitBuilder::build`, `CommitBuilder::build_with_new_signer`, `GroupId::random`, and `PreSharedKeyId::new`.
+
+### Removed
+
+- [#2328](https://github.com/openmls/openmls/pull/2328): Removed the `OpenMlsRand` trait. Its methods move to `OpenMlsCrypto`. This also removes the associated type `OpenMlsProvider::RandProvider` and method `OpenMlsProvider::rand()`.
+
 ## 0.10.0 (2026-11-23)
 
 ### Added
