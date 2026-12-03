@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Breaking:** The `draft-ietf-mls-pq-ciphersuites` ciphersuites now use the code points from draft-ietf-mls-pq-ciphersuites-08 instead of provisional ones. These ciphersuites are behind the `draft-ietf-mls-pq-ciphersuites` feature flag, and their code points may still change as the IETF draft changes. Peers on the old code points don't interoperate with this version. `MLS_256_XWING_CHACHA20POLY1305_SHA256_Ed25519` (0x004D) and `MLS_256_MLKEM1024_AES256GCM_SHA512_MLDSA87` (0x0906) aren't part of the draft and keep their code points.
+- [#2354](https://github.com/openmls/openmls/pull/2354): **Breaking:** The `draft-ietf-mls-pq-ciphersuites` ciphersuites now use the code points from draft-ietf-mls-pq-ciphersuites-08 instead of provisional ones. These ciphersuites are behind the `draft-ietf-mls-pq-ciphersuites` feature flag, and their code points may still change as the IETF draft changes. Peers on the old code points don't interoperate with this version. `MLS_256_XWING_CHACHA20POLY1305_SHA256_Ed25519` (0x004D) and `MLS_256_MLKEM1024_AES256GCM_SHA512_MLDSA87` (0x0906) aren't part of the draft and keep their code points.
   - `MLS_128_MLKEM768X25519_AES128GCM_SHA256_Ed25519` (0x004F → 0x0010)
   - `MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519` (0x004E → 0x0011)
   - `MLS_128_MLKEM768P256_AES128GCM_SHA256_P256` (0xF050 → 0x0012)
