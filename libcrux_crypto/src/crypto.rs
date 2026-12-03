@@ -642,7 +642,7 @@ fn hpke_kdf(kdf: HpkeKdfType) -> hpke_rs_crypto::types::KdfAlgorithm {
 
 /// The HPKE configuration of `MLS_256_XWING_CHACHA20POLY1305_SHA256_Ed25519`
 /// (0x004D). No draft-ietf-mls-pq-ciphersuites suite uses this combination
-/// (TBD1 uses AES-128-GCM, TBD9 HKDF-SHA384), so matching on it only affects
+/// (0x0010 uses AES-128-GCM, 0x0020 HKDF-SHA384), so matching on it only affects
 /// the legacy suite.
 #[cfg(feature = "legacy-pq-key-derivation")]
 fn is_legacy_xwing_config(config: &HpkeConfig) -> bool {

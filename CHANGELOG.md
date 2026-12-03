@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - [#2328](https://github.com/openmls/openmls/pull/2328): All former consumers of `&impl OpenMlsRand` now accept `&impl OpenMlsCrypto` instead. Functions that consumed both now only accept one `&impl OpenMlsCrypto`. This change affects the signatures of `random_grease_value`, `Capabilities::with_grease`, `CapabilitiesBuilder::with_grease`, `CommitBuilder::build`, `CommitBuilder::build_with_new_signer`, `GroupId::random`, and `PreSharedKeyId::new`.
+- **Breaking:** The `draft-ietf-mls-pq-ciphersuites` ciphersuites now use the code points from draft-ietf-mls-pq-ciphersuites-08 (0x0010 to 0x0017 and 0x0020 to 0x0022) instead of provisional ones. These ciphersuites are behind the `draft-ietf-mls-pq-ciphersuites` feature flag, and their code points may still change as the IETF draft changes. Groups and key packages on the old code points don't interoperate with this version. See the `openmls_traits` changelog for the full mapping.
 
 ### Removed
 
