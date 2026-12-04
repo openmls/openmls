@@ -11,6 +11,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - [#2328](https://github.com/openmls/openmls/pull/2328): Added `OpenMlsCrypto::random_array` and `OpenMlsCrypto::random_vec` methods that were previously part of the now-removed `OpenMlsRand` trait.
 
+### Changed
+
+- [#2354](https://github.com/openmls/openmls/pull/2354): **Breaking:** The `draft-ietf-mls-pq-ciphersuites` ciphersuites now use the code points from draft-ietf-mls-pq-ciphersuites-08 instead of provisional ones. These ciphersuites are behind the `draft-ietf-mls-pq-ciphersuites` feature flag, and their code points may still change as the IETF draft changes. Peers on the old code points don't interoperate with this version, and key packages and group state created with the old code points can't be used with it. `MLS_256_XWING_CHACHA20POLY1305_SHA256_Ed25519` (0x004D) and `MLS_256_MLKEM1024_AES256GCM_SHA512_MLDSA87` (0x0906) aren't part of the draft and keep their code points.
+  - `MLS_128_MLKEM768X25519_AES128GCM_SHA256_Ed25519` (0x004F → 0x0010)
+  - `MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519` (0x004E → 0x0011)
+  - `MLS_128_MLKEM768P256_AES128GCM_SHA256_P256` (0xF050 → 0x0012)
+  - `MLS_128_MLKEM768P256_AES256GCM_SHA384_P256` (0xF051 → 0x0013)
+  - `MLS_192_MLKEM1024P384_AES256GCM_SHA384_P384` (0xF052 → 0x0014)
+  - `MLS_128_MLKEM768_AES256GCM_SHA384_Ed25519` (0xF042 → 0x0015)
+  - `MLS_128_MLKEM768_AES256GCM_SHA384_P256` (0x0050 → 0x0016)
+  - `MLS_192_MLKEM1024_AES256GCM_SHA384_P384` (0x0042 → 0x0017)
+  - `MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44` (0x0052 → 0x0020)
+  - `MLS_192_MLKEM768_AES256GCM_SHA384_MLDSA65` (0x0051 → 0x0021)
+  - `MLS_256_MLKEM1024_AES256GCM_SHA384_MLDSA87` (0x0907 → 0x0022)
+
 ### Removed
 
 - [#2328](https://github.com/openmls/openmls/pull/2328): Removed `OpenMlsRand`. Its methods move to `OpenMlsCrypto`.
