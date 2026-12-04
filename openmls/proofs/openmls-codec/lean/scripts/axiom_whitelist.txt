@@ -1,0 +1,48 @@
+# Axiom whitelist of the OpenmlsCodec proofs (theorems of `OpenmlsCodec.*` modules).
+# Gate: `lake env lean scripts/AxiomGate.lean` (from the project directory).
+# Adding a line here is a review decision: every non-Lean axiom must be an `Assumptions/` item
+# (ASSUMED spec, or a signature-only stub whose value no theorem depends on), here or in TlsCodec.
+
+# Lean's standard axioms
+propext
+Classical.choice
+Quot.sound
+
+# TlsCodec: ASSUMED values (Assumptions/MissingCoreModels.lean)
+CoreModels.core.mem.size_of
+CoreModels.core.mem.size_of_U8
+CoreModels.core.mem.size_of_U16
+# 64-bit targets (TlsCodec Assumptions/CrateAssumptions.lean): round-trip room bound
+numBits_eq_64
+
+# ASSUMED: the derived `Debug::fmt` of the u16-coded enums returns `Ok`
+# (Assumptions/FmtAssumptions.lean; reached as the serializers format `{self:?}` when rejecting a
+# non-canonical value)
+openmls.credentials.CredentialType.Insts.CoreFmtDebug.fmt.ok_spec
+openmls.messages.proposals.ProposalType.Insts.CoreFmtDebug.fmt.ok_spec
+openmls.extensions.ExtensionType.Insts.CoreFmtDebug.fmt.ok_spec
+
+# signature-only Debug stubs (Assumptions/FunsExternal.lean)
+credentials.CredentialType.Insts.CoreFmtDebug.fmt
+extensions.Extension.Insts.CoreFmtDebug.fmt
+extensions.ExtensionType.Insts.CoreFmtDebug.fmt
+extensions.external_sender_extension.ExternalSender.Insts.CoreFmtDebug.fmt
+messages.proposals.ProposalType.Insts.CoreFmtDebug.fmt
+
+# opaque RatchetTreeExtension (Assumptions/TypesExternal.lean, FunsExternal.lean): type and
+# signature-only impls
+extensions.ratchet_tree_extension.RatchetTreeExtension
+extensions.ratchet_tree_extension.RatchetTreeExtension.Insts.Tls_codecSize.tls_serialized_len
+extensions.ratchet_tree_extension.RatchetTreeExtension.Insts.Tls_codecDeserialize.tls_deserialize
+extensions.ratchet_tree_extension.RatchetTreeExtension.Insts.Tls_codecSerialize.tls_serialize
+
+# ASSUMED Lawfuls of the opaque RatchetTreeExtension impls (Assumptions/RatchetTreeSpecs.lean)
+openmls.extensions.ratchet_tree_extension.RatchetTreeExtension.size_lawful_assumed
+openmls.extensions.ratchet_tree_extension.RatchetTreeExtension.deserialize_lawful_assumed
+openmls.extensions.ratchet_tree_extension.RatchetTreeExtension.serialize_lawful_assumed
+
+# opaque `equal_ct` (`Secret`'s constant-time `PartialEq`; Assumptions/FunsExternal.lean):
+# signature-only stub, and its ASSUMED spec (Assumptions/EqualCtSpec.lean: compares the slices'
+# contents)
+ciphersuite.equal_ct
+openmls.ciphersuite.equal_ct.spec
