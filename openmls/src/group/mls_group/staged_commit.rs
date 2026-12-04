@@ -855,12 +855,6 @@ impl MlsGroup {
                     }
                 }
 
-                let leaf_keypair = if let Some(keypair) = &state.new_leaf_keypair_option {
-                    vec![keypair.clone()]
-                } else {
-                    vec![]
-                };
-
                 // Figure out which keys we need in the new epoch.
                 let new_owned_encryption_keys = self
                     .public_group()
@@ -869,7 +863,7 @@ impl MlsGroup {
                 let epoch_keypairs: Vec<EncryptionKeyPair> = old_epoch_keypairs
                     .into_iter()
                     .chain(state.new_keypairs)
-                    .chain(leaf_keypair)
+                    .chain(state.new_leaf_keypair_option)
                     .filter(|keypair| new_owned_encryption_keys.contains(keypair.public_key()))
                     .collect();
 
