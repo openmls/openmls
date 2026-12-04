@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Changed
+
+- [#2354](https://github.com/openmls/openmls/pull/2354): **Breaking:** The `draft-ietf-mls-pq-ciphersuites` ciphersuites now use the code points from draft-ietf-mls-pq-ciphersuites-08 (0x0010 to 0x0017 and 0x0020 to 0x0022) instead of provisional ones. These ciphersuites are behind the `draft-ietf-mls-pq-ciphersuites` feature flag, and their code points may still change as the IETF draft changes. Peers on the old code points don't interoperate with this version, and key packages and group state created with the old code points can't be used with it. See the `openmls_traits` changelog for the full mapping.
+
 ## 0.10.0 (2026-11-23)
 
 ### Added
