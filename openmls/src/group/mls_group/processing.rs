@@ -605,7 +605,18 @@ impl MlsGroup {
             .await
             .map_err(MergeCommitError::StorageError)?;
 
-        // Delete own KeyPackageBundles
+        // Delete the encryption key pairs of our own update leaf nodes. Any
+        // update of ours that this commit did not apply is now dead: its
+        // proposal was dropped from the queue and the new epoch doesn't use
+        // its key. Any encryption key pair of an applied leaf node lives on in epoch encryption key
+        // pairs.
+        for leaf_node in self.own_leaf_nodes.iter() {
+            provider
+                .storage()
+                .delete_encryption_key_pair(leaf_node.encryption_key())
+                .await
+                .map_err(MergeCommitError::StorageError)?;
+        }
         self.own_leaf_nodes.clear();
         provider
             .storage()
