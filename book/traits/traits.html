@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-59384397.js";
+            window.path_to_searchindex_js = "../searchindex-7bd4057f.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-532909b4.js"></script>
@@ -206,27 +206,38 @@ A crypto provider backed by the high-assurance cryptography library [libcrux].</
 </ul>
 <p><strong>Post-quantum ciphersuites</strong>
 With the <code>draft-ietf-mls-pq-ciphersuites</code> feature, both providers additionally
-support ciphersuites from <a href="https://datatracker.ietf.org/doc/draft-ietf-mls-pq-ciphersuites">draft-ietf-mls-pq-ciphersuites</a>. The draft has no
-IANA code points yet, so OpenMLS uses provisional ones that may change.</p>
+support ciphersuites from <a href="https://datatracker.ietf.org/doc/draft-ietf-mls-pq-ciphersuites">draft-ietf-mls-pq-ciphersuites</a>. OpenMLS uses the
+code points that revision -08 of the draft asks IANA to register. They may
+still change as the draft changes.</p>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Draft</th><th>Ciphersuite</th><th>Code point</th><th>Rust Crypto</th><th>Libcrux</th></tr>
+<tr><th>Ciphersuite</th><th>Code point</th><th>Rust Crypto</th><th>Libcrux</th></tr>
 </thead>
 <tbody>
-<tr><td>TBD1</td><td>MLS_128_MLKEM768X25519_AES128GCM_SHA256_Ed25519</td><td>0x004F</td><td>✓</td><td>✓</td></tr>
-<tr><td>TBD2</td><td>MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519</td><td>0x004E</td><td>✓</td><td>✓</td></tr>
-<tr><td>TBD3</td><td>MLS_128_MLKEM768P256_AES128GCM_SHA256_P256</td><td>0xF050</td><td>✗ (1)</td><td>✓</td></tr>
-<tr><td>TBD4</td><td>MLS_128_MLKEM768P256_AES256GCM_SHA384_P256</td><td>0xF051</td><td>✗ (1)</td><td>✓</td></tr>
-<tr><td>TBD5</td><td>MLS_192_MLKEM1024P384_AES256GCM_SHA384_P384</td><td>0xF052</td><td>✗ (1)</td><td>✗ (2)</td></tr>
-<tr><td>TBD6</td><td>MLS_128_MLKEM768_AES256GCM_SHA384_Ed25519</td><td>0xF042</td><td>✓</td><td>✓</td></tr>
-<tr><td>TBD7</td><td>MLS_128_MLKEM768_AES256GCM_SHA384_P256</td><td>0x0050</td><td>✓</td><td>✓</td></tr>
-<tr><td>TBD8</td><td>MLS_192_MLKEM1024_AES256GCM_SHA384_P384</td><td>0x0042</td><td>✓</td><td>✗ (2)</td></tr>
-<tr><td>TBD9</td><td>MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44</td><td>0x0052</td><td>✓</td><td>✓</td></tr>
-<tr><td>TBD10</td><td>MLS_192_MLKEM768_AES256GCM_SHA384_MLDSA65</td><td>0x0051</td><td>✓</td><td>✓</td></tr>
-<tr><td>TBD11</td><td>MLS_256_MLKEM1024_AES256GCM_SHA384_MLDSA87</td><td>0x0907</td><td>✓</td><td>✓</td></tr>
-<tr><td>–</td><td>MLS_256_MLKEM1024_AES256GCM_SHA512_MLDSA87</td><td>0x0906</td><td>✓</td><td>✓</td></tr>
-<tr><td>–</td><td>MLS_256_XWING_CHACHA20POLY1305_SHA256_Ed25519 (legacy)</td><td>0x004D</td><td>✗</td><td>✓</td></tr>
+<tr><td>MLS_128_MLKEM768X25519_AES128GCM_SHA256_Ed25519</td><td>0x0010</td><td>✓</td><td>✓</td></tr>
+<tr><td>MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519</td><td>0x0011</td><td>✓</td><td>✓</td></tr>
+<tr><td>MLS_128_MLKEM768P256_AES128GCM_SHA256_P256</td><td>0x0012</td><td>✗ (1)</td><td>✓</td></tr>
+<tr><td>MLS_128_MLKEM768P256_AES256GCM_SHA384_P256</td><td>0x0013</td><td>✗ (1)</td><td>✓</td></tr>
+<tr><td>MLS_192_MLKEM1024P384_AES256GCM_SHA384_P384</td><td>0x0014</td><td>✗ (1)</td><td>✗ (2)</td></tr>
+<tr><td>MLS_128_MLKEM768_AES256GCM_SHA384_Ed25519</td><td>0x0015</td><td>✓</td><td>✓</td></tr>
+<tr><td>MLS_128_MLKEM768_AES256GCM_SHA384_P256</td><td>0x0016</td><td>✓</td><td>✓</td></tr>
+<tr><td>MLS_192_MLKEM1024_AES256GCM_SHA384_P384</td><td>0x0017</td><td>✓</td><td>✗ (2)</td></tr>
+<tr><td>MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44</td><td>0x0020</td><td>✓</td><td>✓</td></tr>
+<tr><td>MLS_192_MLKEM768_AES256GCM_SHA384_MLDSA65</td><td>0x0021</td><td>✓</td><td>✓</td></tr>
+<tr><td>MLS_256_MLKEM1024_AES256GCM_SHA384_MLDSA87</td><td>0x0022</td><td>✓</td><td>✓</td></tr>
+</tbody>
+</table>
+</div>
+<p>Two more PQ ciphersuites aren’t part of the draft:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Ciphersuite</th><th>Code point</th><th>Rust Crypto</th><th>Libcrux</th></tr>
+</thead>
+<tbody>
+<tr><td>MLS_256_MLKEM1024_AES256GCM_SHA512_MLDSA87</td><td>0x0906</td><td>✓</td><td>✓</td></tr>
+<tr><td>MLS_256_XWING_CHACHA20POLY1305_SHA256_Ed25519 (legacy)</td><td>0x004D</td><td>✗</td><td>✓</td></tr>
 </tbody>
 </table>
 </div>
