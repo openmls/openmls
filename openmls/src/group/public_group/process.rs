@@ -6,7 +6,7 @@ use tls_codec::Serialize;
 
 use crate::{
     ciphersuite::OpenMlsSignaturePublicKey,
-    credentials::{Credential, CredentialWithKey},
+    credentials::CredentialWithKey,
     error::LibraryError,
     framing::{
         mls_auth_content::AuthenticatedContent, mls_content::FramedContentBody, ApplicationMessage,
@@ -90,15 +90,12 @@ impl PublicGroup {
         //  - Prepares ValSem246 by setting the right credential. The remainder
         //    of ValSem246 is validated as part of ValSem010.
         // External senders are not supported yet #106/#151.
-        let CredentialWithKey {
-            credential,
-            signature_key,
-        } = decrypted_message.credential(
+        let credential = decrypted_message.credential(
             look_up_credential_with_key,
             self.group_context().extensions().external_senders(),
         )?;
         let signature_public_key = OpenMlsSignaturePublicKey::from_signature_key(
-            signature_key,
+            credential.signature_key.clone(),
             self.ciphersuite().signature_algorithm(),
         );
 
@@ -349,7 +346,7 @@ impl PublicGroup {
         &self,
         crypto: &impl OpenMlsCrypto,
         content: AuthenticatedContent,
-        credential: Credential,
+        credential: CredentialWithKey,
         lifetime_policy: LeafNodeLifetimePolicy,
     ) -> Result<ProcessedMessage, PublicProcessMessageError> {
         let sender = content.sender().clone();
@@ -428,7 +425,7 @@ impl PublicGroup {
         &self,
         crypto: &impl OpenMlsCrypto,
         content: AuthenticatedContent,
-        credential: Credential,
+        credential: CredentialWithKey,
     ) -> Result<ProcessedMessage, PublicProcessMessageError> {
         let sender = content.sender().clone();
         let data = content.authenticated_data().to_owned();
