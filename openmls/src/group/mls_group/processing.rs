@@ -14,6 +14,7 @@ use openmls_traits::signatures::Signer;
 #[cfg(any(not(feature = "virtual-clients-draft"), feature = "test-utils", test))]
 use crate::messages::group_info::GroupInfo;
 use crate::{
+    credentials::CredentialWithKey,
     framing::mls_content::FramedContentBody,
     group::{errors::MergeCommitError, LeafNodeLifetimePolicy, StageCommitError, ValidationError},
     storage::OpenMlsProvider,
@@ -304,7 +305,13 @@ impl MlsGroup {
                 epoch,
                 authenticated_data,
             } => {
-                let credential = self.credential()?.clone();
+                let credential = CredentialWithKey {
+                    credential: self.credential()?.clone(),
+                    signature_key: self
+                        .own_leaf_node()
+                        .map(|l| l.signature_key().clone())
+                        .ok_or_else(|| LibraryError::custom("Own leaf node missing"))?,
+                };
                 #[cfg_attr(not(feature = "extensions-draft"), allow(unused_mut))]
                 let mut processed = ProcessedMessage::new(
                     self.group_id().clone(),
@@ -1021,7 +1028,7 @@ impl MlsGroup {
         &self,
         provider: &Provider,
         content: AuthenticatedContent,
-        credential: Credential,
+        credential: CredentialWithKey,
         lifetime_policy: LeafNodeLifetimePolicy,
         #[cfg(feature = "virtual-clients-draft")] emulator_sender_leaf_index: Option<LeafNodeIndex>,
     ) -> Result<ProcessedMessage, ProcessMessageError<Provider::StorageError>> {
@@ -1191,7 +1198,7 @@ impl MlsGroup {
         &self,
         provider: &Provider,
         content: AuthenticatedContent,
-        credential: Credential,
+        credential: CredentialWithKey,
     ) -> Result<ProcessedMessage, ProcessMessageError<Provider::StorageError>> {
         #[cfg(feature = "virtual-clients-draft")]
         let emulator_sender_leaf_index: Option<crate::binary_tree::LeafNodeIndex> = None;
