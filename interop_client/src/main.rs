@@ -256,6 +256,7 @@ impl MlsClientImpl {
             Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519,
             Ciphersuite::MLS_128_DHKEMP256_AES128GCM_SHA256_P256,
             Ciphersuite::MLS_128_DHKEMX25519_CHACHA20POLY1305_SHA256_Ed25519,
+            Ciphersuite::MLS_256_DHKEMP384_AES256GCM_SHA384_P384,
         ];
         if !ciphersuites.contains(&successor_ciphersuite) {
             ciphersuites.push(successor_ciphersuite);
@@ -363,6 +364,7 @@ fn to_ciphersuite(cs: u32) -> Result<&'static Ciphersuite, Status> {
         Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519,
         Ciphersuite::MLS_128_DHKEMP256_AES128GCM_SHA256_P256,
         Ciphersuite::MLS_128_DHKEMX25519_CHACHA20POLY1305_SHA256_Ed25519,
+        Ciphersuite::MLS_256_DHKEMP384_AES256GCM_SHA384_P384,
     ];
     match ciphersuites.iter().find(|&&cs| cs == cs_name) {
         Some(ciphersuite) => Ok(ciphersuite),
@@ -450,6 +452,7 @@ impl MlsClient for MlsClientImpl {
             Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519,
             Ciphersuite::MLS_128_DHKEMP256_AES128GCM_SHA256_P256,
             Ciphersuite::MLS_128_DHKEMX25519_CHACHA20POLY1305_SHA256_Ed25519,
+            Ciphersuite::MLS_256_DHKEMP384_AES256GCM_SHA384_P384,
         ];
         let response = SupportedCiphersuitesResponse {
             ciphersuites: ciphersuites
@@ -548,6 +551,7 @@ impl MlsClient for MlsClientImpl {
                     Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519,
                     Ciphersuite::MLS_128_DHKEMP256_AES128GCM_SHA256_P256,
                     Ciphersuite::MLS_128_DHKEMX25519_CHACHA20POLY1305_SHA256_Ed25519,
+                    Ciphersuite::MLS_256_DHKEMP384_AES256GCM_SHA384_P384,
                 ]),
                 // The extensions capability MUST NOT list "default" extension
                 // types (those defined in RFC 9420, i.e. types 1..=5). Support
@@ -2417,6 +2421,7 @@ impl MlsClient for MlsClientImpl {
                     Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519,
                     Ciphersuite::MLS_128_DHKEMP256_AES128GCM_SHA256_P256,
                     Ciphersuite::MLS_128_DHKEMX25519_CHACHA20POLY1305_SHA256_Ed25519,
+                    Ciphersuite::MLS_256_DHKEMP384_AES256GCM_SHA384_P384,
                 ]),
                 // See the note in `create_key_package`: default extension types
                 // must not be listed here, and we support no non-default ones.

@@ -17,7 +17,7 @@ use crate::{
     treesync::{
         node::{encryption_keys::EncryptionKeyPair, leaf_node::UpdateLeafNodeParams},
         treekem::{DecryptPathParams, UpdatePath, UpdatePathIn},
-        TreeSync,
+        CapabilitiesPolicy, TreeSync,
     },
 };
 
@@ -245,7 +245,8 @@ pub fn run_test_vector(test: TreeKemTest, provider: &impl OpenMlsProvider) {
 
             let leaf_index = LeafNodeIndex::new(path_test.sender);
             let leaf_node = diff_after_kat.leaf(leaf_index).unwrap();
-            let leaf_node_params = UpdateLeafNodeParams::derive(leaf_node);
+            let mut leaf_node_params = UpdateLeafNodeParams::derive(leaf_node);
+            leaf_node_params.capabilities_policy = CapabilitiesPolicy::Widen;
 
             // TODO(#1279): Update own leaf.
             let (vec_plain_update_path_nodes, _, commit_secret) = diff_after_kat

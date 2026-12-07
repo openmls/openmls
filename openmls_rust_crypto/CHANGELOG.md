@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- [#XXXX](https://github.com/openmls/openmls/pull/XXXX): `RustCrypto` now supports `MLS_256_DHKEMP384_AES256GCM_SHA384_P384`. The crate already had every primitive the ciphersuite needs, but `supports` and `supported_ciphersuites` did not list it.
+
 ### Changed
 
 - [#2328](https://github.com/openmls/openmls/pull/2328): `RustCrypto` no longer implements `OpenMlsRand`, which has been removed.
