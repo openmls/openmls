@@ -7,10 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
-### Changed
-
-- [#2354](https://github.com/openmls/openmls/pull/2354): **Breaking:** The `draft-ietf-mls-pq-ciphersuites` ciphersuites now use the code points from draft-ietf-mls-pq-ciphersuites-08 (0x0010 to 0x0017 and 0x0020 to 0x0022) instead of provisional ones. These ciphersuites are behind the `draft-ietf-mls-pq-ciphersuites` feature flag, and their code points may still change as the IETF draft changes. Peers on the old code points don't interoperate with this version, and key packages and group state created with the old code points can't be used with it. See the `openmls_traits` changelog for the full mapping.
-
 ## 0.10.0 (2026-11-23)
 
 ### Added
@@ -39,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - [#2170](https://github.com/openmls/openmls/pull/2170), [#2261](https://github.com/openmls/openmls/pull/2261): **Breaking:** The PQ ciphersuites (`draft-ietf-mls-pq-ciphersuites` feature) now follow the updated drafts, which define the ML-KEM and X-Wing (`MLKEM768-X25519`) HPKE KEMs through `draft-ietf-hpke-pq`. In particular, `DeriveKeyPair` for these KEMs changed, so the HPKE keys that MLS derives from path secrets differ. Groups using any ML-KEM or X-Wing ciphersuite cannot interoperate with OpenMLS 0.9.x or earlier, and key packages and group state created by those versions cannot be used with this version. The MLS ciphersuite code points are unchanged. Standardised ciphersuites, i.e. without a PQ KEM, are not affected.
+- [#2354](https://github.com/openmls/openmls/pull/2354): **Breaking:** The `draft-ietf-mls-pq-ciphersuites` ciphersuites now use the code points from draft-ietf-mls-pq-ciphersuites-08 (0x0010 to 0x0017 and 0x0020 to 0x0022) instead of provisional ones. These ciphersuites are behind the `draft-ietf-mls-pq-ciphersuites` feature flag, and their code points may still change as the IETF draft changes. Peers on the old code points don't interoperate with this version, and key packages and group state created with the old code points can't be used with it. See the `openmls_traits` changelog for the full mapping.
 - [#2202](https://github.com/openmls/openmls/pull/2202): The secret export functions on `MlsGroup`, `StagedCommit`, `StagedWelcome`, `ProcessedWelcome` and `ProcessedMessage` now return `ExportedSecret<T>` instead of `Vec<u8>`. The new type zeroizes the secret on drop and is parameterized with a marker struct recording which function produced the secret. Use `as_slice()` to access the secret bytes.
 - [#2234](https://github.com/openmls/openmls/pull/2234): Raised MSRV to Rust 1.94.
 - [#2205](https://github.com/openmls/openmls/pull/2205): `Capabilities` no longer carry hardcoded defaults (a fixed ciphersuite list, `CredentialType::Basic`); every list but `versions` is empty unless the caller sets it. Leaf construction now validates capabilities against the leaf's own ciphersuite, credential type and extensions, plus what the group demands of it (its `RequiredCapabilitiesExtension`, its GroupContext extensions, and the credential types of its members), with a new `CapabilitiesPolicy` (`Reject`/`Widen`) controlling whether unset capabilities are rejected or auto-widened to match the leaf. The group's required capabilities are never widened. A self-update proposal whose leaf doesn't support the GroupContext extensions now fails with `ProposeSelfUpdateError::LeafNodeUpdateError` instead of `ProposeSelfUpdateError::UnsupportedGroupContextExtensions`.
