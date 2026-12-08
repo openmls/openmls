@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## 0.7.0 (2026-11-23)
 
+### Added
+
+- [#2349](https://github.com/openmls/openmls/pull/2349): Added support for the ciphersuite `MLS_256_DHKEMP384_AES256GCM_SHA384_P384` (0x0007).
+
 ### Changed
 
 - [#2261](https://github.com/openmls/openmls/pull/2261): **Breaking:** Updated to `hpke-rs` 0.8. The ML-KEM and X-Wing HPKE KEMs now follow `draft-ietf-hpke-pq`, as required by the updated `draft-ietf-mls-pq-ciphersuites`, which changes `DeriveKeyPair` for these KEMs. The PQ ciphersuites (`draft-ietf-mls-pq-ciphersuites` feature) are not compatible with earlier versions. See the `openmls` changelog.
