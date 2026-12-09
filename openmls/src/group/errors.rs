@@ -222,6 +222,11 @@ impl<StorageError> From<ExternalCommitBuilderError<StorageError>>
                     "Error creating external commit",
                 ))
             }
+            // `join_by_external_commit` doesn't set Safe AAD items.
+            #[cfg(feature = "extensions-draft")]
+            ExternalCommitBuilderError::UnexpectedSafeAad => ExternalCommitError::LibraryError(
+                LibraryError::custom("Unexpected Safe AAD in external commit"),
+            ),
         }
     }
 }
