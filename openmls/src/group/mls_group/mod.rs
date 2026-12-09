@@ -626,7 +626,7 @@ impl MlsGroup {
             .delete_all_resumption_psk_secrets(self.group_id())
             .await?;
         storage.delete_group_config(self.group_id()).await?;
-        storage.delete_own_leaf_nodes(self.group_id()).await?;
+        self.delete_own_leaf_nodes_and_key_pairs(storage).await?;
         storage.delete_group_state(self.group_id()).await?;
         storage
             .clear_proposal_queue::<GroupId, ProposalRef>(self.group_id())
