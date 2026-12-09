@@ -532,6 +532,21 @@ impl MlsGroup {
         Ok(())
     }
 
+    /// Delete our own update leaf nodes and their encryption key pairs, both
+    /// from memory and from storage.
+    #[openmls_traits::maybe_async]
+    pub(crate) async fn delete_own_leaf_nodes_and_key_pairs<Storage: StorageProvider>(
+        &mut self,
+        storage: &Storage,
+    ) -> Result<(), Storage::Error> {
+        for leaf_node in std::mem::take(&mut self.own_leaf_nodes) {
+            storage
+                .delete_encryption_key_pair(leaf_node.encryption_key())
+                .await?;
+        }
+        storage.delete_own_leaf_nodes(self.group_id()).await
+    }
+
     /// Get a reference to the group context [`Extensions`] of this [`MlsGroup`].
     pub fn extensions(&self) -> &Extensions<GroupContext> {
         self.public_group().group_context().extensions()
