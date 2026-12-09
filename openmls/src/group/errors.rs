@@ -222,6 +222,10 @@ impl<StorageError> From<ExternalCommitBuilderError<StorageError>>
                     "Error creating external commit",
                 ))
             }
+            // `join_by_external_commit` doesn't remove a given leaf.
+            ExternalCommitBuilderError::NotOwnLeaf(_) => ExternalCommitError::LibraryError(
+                LibraryError::custom("Unexpected leaf removal in external commit"),
+            ),
         }
     }
 }
