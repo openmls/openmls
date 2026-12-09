@@ -529,6 +529,10 @@ impl MlsGroup {
                 .await?;
         }
 
+        if !self.own_leaf_nodes.is_empty() {
+            self.delete_own_leaf_nodes_and_key_pairs(storage).await?;
+        }
+
         Ok(())
     }
 
