@@ -28,9 +28,9 @@ openmls_memory_storage = { workspace = true }
 rand = "0.10"
 tls_codec.workspace = true
 
-hpke-rs = { version = "0.8.2-pre.1", features = ["hazmat", "serialization"] }
-hpke-rs-crypto = { version = "0.8.1" }
-hpke-rs-libcrux = { version = "0.8.2" }
+hpke-rs = { version = "0.8", features = ["hazmat", "serialization"] }
+hpke-rs-crypto = { version = "0.8" }
+hpke-rs-libcrux = { version = "0.8" }
 
 # FF1-AES128 backing for the virtual-clients-draft reuse-guard PRP.
 # libcrux has no FF1 implementation, so this provider also uses the
