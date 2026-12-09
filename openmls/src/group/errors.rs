@@ -227,6 +227,10 @@ impl<StorageError> From<ExternalCommitBuilderError<StorageError>>
             ExternalCommitBuilderError::UnexpectedSafeAad => ExternalCommitError::LibraryError(
                 LibraryError::custom("Unexpected Safe AAD in external commit"),
             ),
+            // `join_by_external_commit` doesn't remove a given leaf.
+            ExternalCommitBuilderError::NotOwnLeaf(_) => ExternalCommitError::LibraryError(
+                LibraryError::custom("Unexpected leaf removal in external commit"),
+            ),
         }
     }
 }
