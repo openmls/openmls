@@ -88,8 +88,7 @@ fn name(input: &serde_json::Value) -> String {
 }
 
 // Some migration-only feature combinations intentionally instantiate neither
-// compatibility macro. Keep those valid builds warning-free without weakening
-// warnings for the test crate as a whole.
+// compatibility macro.
 #[allow(unused_macros)]
 macro_rules! generate_test_fn {
     ($test_name:ident,$before:ty,$after:ty,$test_cases:expr,$version:expr) => {
