@@ -312,36 +312,24 @@ proposals cannot be created either (see Section 1).
 
 ## 7. External commits
 
-External commits have a different lifecycle.
+External commits do not leave a pending commit behind.
 
-A group created by joining through an external commit (for example,
-with `external_commit_builder` or `join_by_external_commit`) starts with
-a pending commit that must be merged. Until it is merged, the only
-functionality available on the group is `merge_pending_commit()`.
-
-Unlike an ordinary pending commit, an external commit cannot be cleared
-with `clear_pending_commit()`; calling it is a silent no-op that returns
-`Ok`, so it will not report that nothing was cleared.
-
-The recovery path when an external commit is rejected is to discard the
-`MlsGroup` and create a new group state from the latest group
-information.
+`external_commit_builder()` (and the deprecated `join_by_external_commit`)
+merge the commit inside `finalize()`. The returned `MlsGroup` is already
+in the new epoch and operational, so `merge_pending_commit()` must not be
+called and there is nothing to clear with `clear_pending_commit()`.
 
 ``` text
-external_commit_builder()
+external_commit_builder()...finalize()
           |
           v
-Pending commit
-          |
-          +----------------------+
-          |                      |
-          | accepted             | rejected
-          v                      v
-merge_pending_commit()      discard MlsGroup
-          |                 and recreate
-          v
-New group state
+New group state (already merged)
 ```
+
+Because the merge happens locally before the commit is sent, a rejected
+external commit cannot be rolled back. The recovery path is to discard
+the `MlsGroup` and create a new group state from the latest group
+information.
 
 ## 8. Lifecycle summary
 
@@ -441,5 +429,5 @@ Epoch advances
     `OwnPrivateMessage`. In both cases the existing pending commit is
     then merged with `merge_pending_commit()`.
 -   Proposals do not create pending commits.
--   External commits have a special pending-commit lifecycle and cannot
-    be cleared using `clear_pending_commit()`.
+-   External commits are merged in `finalize()` and do not create a
+    pending commit.
