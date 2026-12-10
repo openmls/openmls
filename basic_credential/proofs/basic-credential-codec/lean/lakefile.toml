@@ -1,0 +1,24 @@
+name = "BasicCredentialCodec"
+version = "0.1.0"
+defaultTargets = ["BasicCredentialCodec"]
+
+[[lean_lib]]
+name = "BasicCredentialCodec"
+# Same as TlsCodec: the extracted names contain `__`.
+leanOptions = { weak.linter.style.nameCheck = false }
+
+# The extractions whose Lean names this crate's extraction refers to
+# (`-external-names` in the workspace `hax.toml`): tls_codec and openmls_traits.
+# TlsCodec: the Lean project of the tls_codec fork that the workspace
+# `Cargo.toml` patches tls_codec to (cryspen/formats, same revision). It brings
+# the aeneas Lean library (aeneas fdaef843, the revision of the aeneas binary
+# that the workspace `hax.toml` pins), hax-lean and mathlib with it.
+[[require]]
+name = "TlsCodec"
+git = "https://github.com/cryspen/formats"
+rev = "e7be604692b0366d786eff73cc90b313571d83d0"
+subDir = "tls_codec/proofs/tls-codec/lean"
+
+[[require]]
+name = "TraitsCodec"
+path = "../../../../traits/proofs/traits-codec/lean"
