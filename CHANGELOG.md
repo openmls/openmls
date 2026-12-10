@@ -22,7 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- [#XXXX](https://github.com/openmls/openmls/pull/XXXX): `CommitBuilder::build` and `CommitBuilder::build_with_new_signer` did not check the group state, so building and staging a commit while another commit was pending silently replaced the pending commit. They now return the new `CreateCommitError::GroupStateError(MlsGroupStateError::PendingCommit)`, like the other commit-creating operations, and `MlsGroupStateError::UseAfterEviction` if the group is inactive. Applications that create several commits in a row must merge or clear the pending commit in between.
+- [#2364](https://github.com/openmls/openmls/pull/2364): `CommitBuilder::build` and `CommitBuilder::build_with_new_signer` did not check the group state, so building and staging a commit while another commit was pending silently replaced the pending commit. They now return the new `CreateCommitError::GroupStateError(MlsGroupStateError::PendingCommit)`, like the other commit-creating operations, and `MlsGroupStateError::UseAfterEviction` if the group is inactive. Applications that create several commits in a row must merge or clear the pending commit in between.
 
 ## 0.10.0 (2026-11-23)
 
