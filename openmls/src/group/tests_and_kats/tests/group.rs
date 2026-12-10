@@ -909,6 +909,11 @@ fn use_ratchet_tree_extension_flag() {
 
         assert!(commit_bundle.group_info().is_none());
 
+        // Only one commit can be pending at a time.
+        alice_group
+            .clear_pending_commit(provider.storage())
+            .unwrap();
+
         // Now we set the `use_ratchet_tree_extension` flag.
         let commit_bundle = alice_group
             .commit_builder()

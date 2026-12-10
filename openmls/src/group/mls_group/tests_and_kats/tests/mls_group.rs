@@ -1289,6 +1289,44 @@ fn test_pending_commit_logic() {
     assert!(alice_group.pending_commit().is_none());
 }
 
+#[openmls_test]
+fn commit_builder_fails_while_commit_is_pending() {
+    let alice_provider = &Provider::default();
+
+    let (alice_credential_with_key, _alice_kpb, alice_signer, _alice_pk) =
+        setup_client("Alice", ciphersuite, alice_provider);
+
+    let mls_group_create_config = MlsGroupCreateConfig::test_default(ciphersuite);
+    let mut alice_group = MlsGroup::new_with_group_id(
+        alice_provider,
+        &alice_signer,
+        &mls_group_create_config,
+        GroupId::from_slice(b"Test Group"),
+        alice_credential_with_key,
+    )
+    .expect("An unexpected error occurred.");
+
+    alice_group
+        .self_update(alice_provider, &alice_signer, LeafNodeParameters::default())
+        .expect("error creating self-update commit");
+    assert!(alice_group.pending_commit().is_some());
+
+    // Creating another commit through the builder must fail, just like the
+    // high-level operations do, instead of replacing the pending commit.
+    let built = alice_group
+        .commit_builder()
+        .load_psks(alice_provider.storage())
+        .expect("error loading psks")
+        .build(alice_provider.crypto(), &alice_signer, |_| true);
+    assert_eq!(
+        built.err(),
+        Some(CreateCommitError::GroupStateError(
+            MlsGroupStateError::PendingCommit
+        ))
+    );
+    assert!(alice_group.pending_commit().is_some());
+}
+
 // Test that the key package and the corresponding private key are deleted when
 // creating a new group for a welcome message.
 #[openmls_test]
