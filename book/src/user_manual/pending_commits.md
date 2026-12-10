@@ -45,7 +45,18 @@ The commit represents the transition to the next epoch, but the local
 group does not advance until the pending commit is merged.
 
 Only one pending commit can exist at a time. While a pending commit
-exists, another operation that creates a commit returns an error.
+exists, the high-level operations that create a commit (`add_members`,
+`remove_members`, `swap_members`, `self_update`,
+`commit_to_pending_proposals`, and building a commit with
+`commit_builder`) and the `propose_*` operations return an error
+wrapping `MlsGroupStateError::PendingCommit`. Application messages
+can still be created.
+
+Do not create a second commit while one is pending; merge or clear the
+existing one first.
+
+> **Note.** With the `virtual-clients-draft` feature enabled,
+> `add_members` is not available; use `commit_builder` instead.
 
 ## 2. Merging a pending commit
 
@@ -88,8 +99,10 @@ state the current local group state.
 
 If the group has no pending commit (for example, it is already
 `Operational` because the commit was superseded), calling
-`merge_pending_commit()` does not apply anything. Do not rely on this as
-a safety net; track the state of your own commits explicitly.
+`merge_pending_commit()` does nothing and returns `Ok(())`. If the
+group is `Inactive` because this client was removed, it returns an
+error. Do not rely on the no-op as a safety net; track the state of your
+own commits explicitly.
 
 ## 3. Clearing a pending commit
 
@@ -127,13 +140,16 @@ Current epoch: 10
 Pending commit: none
 ```
 
-Clearing a pending commit does not advance the group epoch.
+Clearing a pending commit does not advance the group epoch. See also
+[Discarding commits](discarding_commits.md) for additional cleanup that
+may be needed (for example for PSKs or new signature keys).
 
 **Only clear a commit that is known not to have been accepted.** If the
 commit may already have been delivered to other members (for example, a
 publish that timed out but actually succeeded), clearing it can leave
 you out of sync with the rest of the group, because they may advance to
-epoch 11 while you remain at epoch 10. 
+epoch 11 while you remain at epoch 10. In that situation the client also
+lacks the key material to encrypt or decrypt group messages.
 
 After clearing, proposals and other state that fed into the abandoned
 commit are not automatically re-committed. If those changes are still
@@ -205,14 +221,22 @@ In a delivery-service architecture, the commit created by a member may
 be delivered back to that same member.
 
 **Requires OpenMLS 0.9.0 or later.** From 0.9.0, if the received commit
-was authored by this client and matches the group's pending commit,
-`process_message()` returns
+was authored by this client, is sent as a `PublicMessage`, and matches
+the group's pending commit, `process_message()` returns
 `ProcessedMessageContent::OwnPendingCommit` rather than treating it as
 an unrelated remote commit. Callers should then merge the existing
 pending commit with `merge_pending_commit()`. In earlier versions this
 variant does not exist, and the application is responsible for
 recognizing its own echoed messages and merging the pending commit
 itself.
+
+**With the default wire format policy (ciphertext), commits are sent as
+`PrivateMessage`s, and an echoed own commit is reported as
+`ProcessedMessageContent::OwnPrivateMessage`, not `OwnPendingCommit`.**
+OpenMLS cannot decrypt a message this client sent itself, so it does not
+inspect the content. In this configuration the application must
+recognize that the echoed message is its own commit (for example by
+tracking what it sent) and then call `merge_pending_commit()`.
 
 The processing flow is:
 
@@ -246,15 +270,14 @@ Notes:
     separate variant, `ProcessedMessageContent::OwnPrivateMessage`,
     which was also introduced in 0.9.0. In earlier versions these
     surfaced as a `CannotDecryptOwnMessage` error.
--   With the default wire format policy (ciphertext), an own commit
-    sent as a `PrivateMessage` may be reported as an echoed own private
-    message, because the sender is identified from the message's sender
-    data before the commit is inspected. Applications have reported
-    that in this configuration `OwnPendingCommit` is not reached, so
-    verify which variant your configuration produces and handle both.
--   From 0.9.0, an own commit without an update path that does **not**
-    match the pending commit is staged as a regular commit instead of
-    being rejected.
+-   Applications that may use either wire format should handle both
+    `OwnPendingCommit` and `OwnPrivateMessage`.
+-   From 0.9.0 on, an own `PublicMessage` commit that does **not** match
+    the pending commit (for example because the pending commit was
+    cleared) is staged as a regular commit if it has no update path. If
+    it has an update path, `process_message()` returns an error
+    (`StageCommitError::OwnCommitMismatch`), because the path was
+    encrypted to other members and cannot be decrypted by its author.
 
 ## 6. Proposals are not pending commits
 
@@ -284,7 +307,8 @@ Proposal != Pending commit
 ```
 
 A proposal does not require `merge_pending_commit()` or
-`clear_pending_commit()`.
+`clear_pending_commit()`. However, while a pending commit exists, new
+proposals cannot be created either (see Section 1).
 
 ## 7. External commits
 
@@ -296,7 +320,8 @@ a pending commit that must be merged. Until it is merged, the only
 functionality available on the group is `merge_pending_commit()`.
 
 Unlike an ordinary pending commit, an external commit cannot be cleared
-with `clear_pending_commit()`.
+with `clear_pending_commit()`; calling it is a silent no-op that returns
+`Ok`, so it will not report that nothing was cleared.
 
 The recovery path when an external commit is rejected is to discard the
 `MlsGroup` and create a new group state from the latest group
@@ -375,7 +400,11 @@ Other commit becomes current
 Epoch advances
 ```
 
-### Own commit is received back (OpenMLS 0.9.0+)
+### Own commit is received back (OpenMLS 0.9.0+, `PublicMessage` only)
+
+With `PrivateMessage` (the default policy) the echo surfaces as
+`OwnPrivateMessage` instead; the application then calls
+`merge_pending_commit()` itself.
 
 ``` text
 Create local commit
@@ -406,9 +435,11 @@ Epoch advances
     pending commit.
 -   An old pending commit must not be merged after it has been
     superseded by another member's commit.
--   From OpenMLS 0.9.0, a member receiving its own pending commit is
-    notified through `OwnPendingCommit` and can then merge the existing
-    pending commit.
+-   From OpenMLS 0.9.0 on, a member receiving its own pending commit as a
+    `PublicMessage` is notified through `OwnPendingCommit`. For
+    `PrivateMessage` (the default) the echo is reported as
+    `OwnPrivateMessage`. In both cases the existing pending commit is
+    then merged with `merge_pending_commit()`.
 -   Proposals do not create pending commits.
 -   External commits have a special pending-commit lifecycle and cannot
     be cleared using `clear_pending_commit()`.
