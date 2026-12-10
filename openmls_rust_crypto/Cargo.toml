@@ -14,9 +14,9 @@ readme = "README.md"
 openmls_traits = { workspace = true }
 openmls_memory_storage = { workspace = true }
 
-hpke = { version = "0.8", package = "hpke-rs", default-features = false, features = [
-  "hazmat",
-  "serialization",
+hpke = { version = "0.8.2", package = "hpke-rs", default-features = false, features = [
+    "hazmat",
+    "serialization",
 ] }
 # Rust Crypto dependencies
 sha2 = { version = "0.11" }
@@ -42,19 +42,19 @@ aes = { version = "0.9", optional = true }
 [features]
 test-utils = ["openmls_memory_storage/test-utils"]
 extensions-draft = [
-  "openmls_traits/extensions-draft",
-  "openmls_memory_storage/extensions-draft",
+    "openmls_traits/extensions-draft",
+    "openmls_memory_storage/extensions-draft",
 ]
 targeted-messages-draft = ["openmls_traits/targeted-messages-draft"]
 draft-ietf-mls-pq-ciphersuites = [
-  "openmls_traits/draft-ietf-mls-pq-ciphersuites",
-  "dep:ml-dsa",
-  # X-Wing and ML-KEM backing for the PQ KEMs.
-  "hpke-rs-rust-crypto/experimental",
+    "openmls_traits/draft-ietf-mls-pq-ciphersuites",
+    "dep:ml-dsa",
+    # X-Wing and ML-KEM backing for the PQ KEMs.
+    "hpke-rs-rust-crypto/experimental",
 ]
 virtual-clients-draft = [
-  "openmls_traits/virtual-clients-draft",
-  "openmls_memory_storage/virtual-clients-draft",
-  "dep:fpe",
-  "dep:aes",
+    "openmls_traits/virtual-clients-draft",
+    "openmls_memory_storage/virtual-clients-draft",
+    "dep:fpe",
+    "dep:aes",
 ]
