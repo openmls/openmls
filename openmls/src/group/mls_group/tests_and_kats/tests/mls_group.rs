@@ -4627,18 +4627,22 @@ fn merging_foreign_commit_deletes_unapplied_update_key_pairs() {
     );
 }
 
+/// Number of epochs (out of the first few) for which `leaf_index` of
+/// `group_id` still has epoch key pairs in storage.
 fn epoch_key_pair_records(
-    provider: &impl openmls_traits::OpenMlsProvider<
-        StorageProvider = openmls_memory_storage::MemoryStorage,
-    >,
+    provider: &impl crate::storage::OpenMlsProvider,
+    group_id: &GroupId,
+    leaf_index: LeafNodeIndex,
 ) -> usize {
-    provider
-        .storage()
-        .values
-        .read()
-        .unwrap()
-        .keys()
-        .filter(|k| k.as_slice().starts_with(b"EpochKeyPairs"))
+    use openmls_traits::storage::StorageProvider as _;
+    (0..16u64)
+        .filter(|&epoch| {
+            let key_pairs: Vec<EncryptionKeyPair> = provider
+                .storage()
+                .encryption_epoch_key_pairs(group_id, &GroupEpoch::from(epoch), leaf_index.u32())
+                .unwrap();
+            !key_pairs.is_empty()
+        })
         .count()
 }
 
@@ -4650,8 +4654,10 @@ fn epoch_keys_deleted_when_merging_self_removal() {
     let bob_provider = &Provider::default();
     let (mut alice_group, _alice_signer, mut bob_group, bob_signer, _, _) =
         setup_alice_bob_group(ciphersuite, alice_provider, bob_provider);
+    let alice_group_id = alice_group.group_id().clone();
+    let alice_leaf = alice_group.own_leaf_index();
 
-    assert!(epoch_key_pair_records(alice_provider) > 0);
+    assert!(epoch_key_pair_records(alice_provider, &alice_group_id, alice_leaf) > 0);
 
     let (commit, _welcome, _gi) = bob_group
         .remove_members(bob_provider, &bob_signer, &[alice_group.own_leaf_index()])
@@ -4671,7 +4677,7 @@ fn epoch_keys_deleted_when_merging_self_removal() {
         .unwrap();
 
     assert_eq!(
-        epoch_key_pair_records(alice_provider),
+        epoch_key_pair_records(alice_provider, &alice_group_id, alice_leaf),
         0,
         "epoch key pairs survive merging our own removal"
     );
@@ -4685,6 +4691,8 @@ fn epoch_keys_deleted_after_failed_previous_epoch_cleanup() {
     let bob_provider = &Provider::default();
     let (mut alice_group, _alice_signer, mut bob_group, bob_signer, _, _) =
         setup_alice_bob_group(ciphersuite, alice_provider, bob_provider);
+    let alice_group_id = alice_group.group_id().clone();
+    let alice_leaf = alice_group.own_leaf_index();
 
     let commit = bob_group
         .self_update(bob_provider, &bob_signer, LeafNodeParameters::default())
@@ -4717,11 +4725,14 @@ fn epoch_keys_deleted_after_failed_previous_epoch_cleanup() {
         .merge_staged_commit(&failing_provider, *staged)
         .expect_err("injected storage error should surface");
     // Both the previous and the new epoch's key pairs are now stored.
-    assert_eq!(epoch_key_pair_records(alice_provider), 2);
+    assert_eq!(
+        epoch_key_pair_records(alice_provider, &alice_group_id, alice_leaf),
+        2
+    );
 
     alice_group.delete(alice_provider.storage()).unwrap();
     assert_eq!(
-        epoch_key_pair_records(alice_provider),
+        epoch_key_pair_records(alice_provider, &alice_group_id, alice_leaf),
         0,
         "previous epoch key pairs survive MlsGroup::delete after a failed merge cleanup"
     );
