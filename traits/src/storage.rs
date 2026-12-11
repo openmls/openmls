@@ -742,6 +742,13 @@ pub trait StorageProvider<const VERSION: u16>: MaybeSync {
         leaf_index: u32,
     ) -> impl Future<Output = Result<(), Self::Error>> + Send;
 
+    /// Delete the HPKE encryption key pairs of the given group for all epochs
+    /// and leaf indices.
+    fn delete_all_encryption_epoch_key_pairs<GroupId: traits::GroupId<VERSION>>(
+        &self,
+        group_id: &GroupId,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
     /// Delete a key package based on the hash reference.
     ///
     /// Under the `virtual-clients-draft` feature, an implementation must also

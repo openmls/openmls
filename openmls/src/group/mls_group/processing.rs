@@ -544,12 +544,15 @@ impl MlsGroup {
         // epochs that lost their last reference are released.
         #[cfg(feature = "virtual-clients-draft")]
         if staged_commit.self_removed() {
-            self.drop_all_vc_derivation_epoch_references(provider.storage())
-                .await
-                .map_err(|e| {
-                    log::error!("vc: drop derivation epoch references on self-removal: {e:?}");
-                    MergeCommitError::StorageError(e)
-                })?;
+            self.drop_vc_derivation_epoch_references(
+                provider.storage(),
+                DerivationEpochLog::Delete,
+            )
+            .await
+            .map_err(|e| {
+                log::error!("vc: drop derivation epoch references on self-removal: {e:?}");
+                MergeCommitError::StorageError(e)
+            })?;
         } else {
             use crate::components::vc_derivation_info::{EpochId, VcEmulationBinding};
 

@@ -107,4 +107,20 @@ impl<GroupId: Key<STORAGE_PROVIDER_VERSION>> StorableKeyRef<'_, GroupId> {
         )?;
         Ok(())
     }
+
+    pub(super) fn delete_all_epoch_key_pairs<C: Codec>(
+        &self,
+        connection: &rusqlite::Connection,
+    ) -> Result<(), rusqlite::Error> {
+        connection.execute(
+            "DELETE FROM openmls_epoch_keys_pairs
+            WHERE group_id = ?1
+                AND provider_version = ?2",
+            params![
+                KeyRefWrapper::<C, _>(self.0, PhantomData),
+                STORAGE_PROVIDER_VERSION
+            ],
+        )?;
+        Ok(())
+    }
 }

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM openmls_epoch_key_pairs WHERE group_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "7539cf32df32c6358bcb7924ea545e988539489ff46c7f94baf84b0f95fb331b"
+}
