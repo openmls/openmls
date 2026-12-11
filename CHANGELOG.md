@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - [#2328](https://github.com/openmls/openmls/pull/2328): Added `OpenMlsCrypto::random_array` and `OpenMlsCrypto::random_vec` methods that were previously part of the now-removed `OpenMlsRand` trait.
+- [#2321](https://github.com/openmls/openmls/pull/2321): Added `ExternalCommitBuilder::remove_own_leaf`, which removes a given leaf with the external commit. Without it, the external commit only removes a member with the same signature key as the new leaf, so a member that rejoins with a new signature key could not remove its previous leaf. Building the group fails with `ExternalCommitBuilderError::NotOwnLeaf` if the leaf is empty or holds a different credential.
 
 ### Changed
 
