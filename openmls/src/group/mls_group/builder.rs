@@ -286,6 +286,10 @@ impl MlsGroupBuilder {
         let resumption_psk = group_epoch_secrets.resumption_psk();
         resumption_psk_store.add(public_group.group_context().epoch(), resumption_psk.clone());
 
+        MlsGroup::delete_replaced_group(provider.storage(), public_group.group_id())
+            .await
+            .map_err(NewGroupError::StorageError)?;
+
         #[cfg(feature = "extensions-draft")]
         #[cfg_attr(not(feature = "virtual-clients-draft"), allow(unused_mut))]
         let mut application_export_tree = ApplicationExportTree::new(application_exporter);
@@ -904,6 +908,10 @@ async fn build_vc_internal<Provider: OpenMlsProvider>(
         // A group a virtual client creates is not itself an emulation group.
         emulation_group: false,
     };
+
+    MlsGroup::delete_replaced_group(provider.storage(), &group_id)
+        .await
+        .map_err(NewGroupError::StorageError)?;
 
     // Bind epoch 0 of the new group to the derivation epoch so later VC
     // operations in this group resolve the right derivation epoch state.

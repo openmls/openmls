@@ -7,12 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Changed
+
+- [#XXXX](https://github.com/openmls/openmls/pull/XXXX): **Breaking:** Storage providers have to implement the new `StorageProvider::delete_all_encryption_epoch_key_pairs` method, which deletes a group's encryption key pairs of all epochs.
+
 ### Fixed
 
 - [#2358](https://github.com/openmls/openmls/pull/2358): Private encryption keys of our own update leaf nodes no longer stay in storage. Merging a commit now deletes the key pairs of all update leaf nodes we created. `MlsGroup::delete` now deletes these key pairs as well. `MlsGroup::clear_pending_proposals` now also discards our pending self-updates and deletes their leaf nodes and key pairs.
 - [#2365](https://github.com/openmls/openmls/pull/2365): Private encryption keys of past epochs no longer stay in storage after we're removed from a group. `MlsGroup::delete` now also deletes the previous epoch's key pairs, which a merge leaves behind if deleting them fails in the storage provider.
+- [#XXXX](https://github.com/openmls/openmls/pull/XXXX): Replacing a group now deletes the stored state of the group it replaces. This covers joining through an external commit, joining through a Welcome or creating a group with `replace_old_group`, and the `virtual-clients-draft` join and creation paths. The deleted state includes the old group's private encryption keys of all epochs, its own update leaf nodes and their keys, and its queued proposals. The new group previously loaded those leaf nodes and proposals as its own. An emulation group's derivation-epoch log is kept, and the new group's retention policy drops the old entries over time. If the old group's stored state can't be loaded, replacing it now fails with a storage error. Joining or creating a group also deletes encryption key pairs that an earlier group with the same ID left in storage. `MlsGroup::delete` now deletes the group's encryption key pairs of all epochs, not just the current one.
 
-**Note:** These fixes don't remove key pairs that earlier versions already left in storage. Applications should clean up storage: for a group we were removed from, `MlsGroup::delete` now deletes the previous epoch's key pairs. The key pairs of update proposals that earlier versions dropped are no longer referenced by any group and have to be removed from the storage provider directly. The same applies to the key pairs of update leaf nodes, and of past epochs, of groups that were deleted with `MlsGroup::delete` in earlier versions.
+**Note:** These fixes don't remove key pairs that earlier versions already left in storage. Applications should clean up storage: for a group we were removed from, `MlsGroup::delete` now deletes the key pairs of all past epochs. The key pairs of update proposals that earlier versions dropped are no longer referenced by any group and have to be removed from the storage provider directly. The same applies to the key pairs of update leaf nodes, and of past epochs, of groups that were deleted with `MlsGroup::delete` in earlier versions.
 
 ## 0.10.0 (2026-11-23)
 

@@ -719,6 +719,10 @@ impl StagedWelcome {
         self,
         provider: &Provider,
     ) -> Result<MlsGroup, WelcomeError<Provider::StorageError>> {
+        MlsGroup::delete_replaced_group(provider.storage(), self.public_group.group_id())
+            .await
+            .map_err(WelcomeError::StorageError)?;
+
         // If we got a path secret, derive the path (which also checks if the
         // public keys match) and store the derived keys in the key store.
         let group_keypairs = if let Some(path_keypairs) = self.path_keypairs {
@@ -1641,6 +1645,10 @@ impl MlsGroup {
             group_epoch_secrets.resumption_psk().clone(),
         );
 
+        MlsGroup::delete_replaced_group(provider.storage(), public_group.group_id())
+            .await
+            .map_err(Error::StorageError)?;
+
         // Bind epoch 0 of the created group to the derivation epoch so later
         // VC operations in this group resolve the right derivation epoch state.
         // Written before the group itself, so an error between the writes
@@ -2043,6 +2051,9 @@ impl StagedVcExternalCommitJoin {
                 Some(material),
             )
             .await?;
+        MlsGroup::delete_replaced_group(provider.storage(), group.group_id())
+            .await
+            .map_err(Error::StorageError)?;
         group.merge_staged_commit(provider, staged).await?;
         let deletion_policy = group.mls_group_config.past_epoch_deletion_policy().clone();
         group.resize_message_secrets_store(&deletion_policy);
