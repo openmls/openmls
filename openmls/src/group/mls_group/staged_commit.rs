@@ -510,10 +510,10 @@ impl MlsGroup {
                 };
 
                 // Check if one of our update proposals was applied. If so, we
-                // need to store that keypair separately, because after merging
-                // it needs to be removed from the key store separately and in
-                // addition to the removal of the keypairs of the previous
-                // epoch.
+                // need to keep that keypair, because it becomes one of the
+                // epoch keypairs of the new epoch. Its standalone copy in the
+                // storage is deleted together with those of our other update
+                // leaf nodes in `MlsGroup::merge_staged_commit`.
                 let new_leaf_keypair_option = if is_sibling_resync {
                     None
                 } else if let Some(leaf) = diff.leaf(self.own_leaf_index()) {
@@ -855,12 +855,6 @@ impl MlsGroup {
                     }
                 }
 
-                let leaf_keypair = if let Some(keypair) = &state.new_leaf_keypair_option {
-                    vec![keypair.clone()]
-                } else {
-                    vec![]
-                };
-
                 // Figure out which keys we need in the new epoch.
                 let new_owned_encryption_keys = self
                     .public_group()
@@ -869,7 +863,7 @@ impl MlsGroup {
                 let epoch_keypairs: Vec<EncryptionKeyPair> = old_epoch_keypairs
                     .into_iter()
                     .chain(state.new_keypairs)
-                    .chain(leaf_keypair)
+                    .chain(state.new_leaf_keypair_option)
                     .filter(|keypair| new_owned_encryption_keys.contains(keypair.public_key()))
                     .collect();
 
@@ -916,12 +910,6 @@ impl MlsGroup {
                 )
                 .await
                 .map_err(MergeCommitError::StorageError)?;
-                if let Some(keypair) = state.new_leaf_keypair_option {
-                    keypair
-                        .delete(storage)
-                        .await
-                        .map_err(MergeCommitError::StorageError)?;
-                }
 
                 // Empty the proposal store
                 storage
