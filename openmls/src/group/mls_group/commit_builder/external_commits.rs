@@ -60,6 +60,10 @@ pub enum ExternalCommitBuilderError<StorageError> {
     /// Error validating proposals.
     #[error("Error validating proposals: {0}")]
     InvalidProposal(#[from] ValidationError),
+    /// Safe AAD items were set, but the group does not use Safe AAD.
+    #[cfg(feature = "extensions-draft")]
+    #[error("Safe AAD items were set, but the group does not use Safe AAD.")]
+    UnexpectedSafeAad,
     /// The group provided via [`ExternalCommitBuilder::retain_past_epochs_from`]
     /// has a different group id than the group being joined.
     #[error("The group provided via retain_past_epochs_from has a different group id than the group being joined.")]
@@ -97,6 +101,8 @@ pub struct ExternalCommitBuilder {
     config: MlsGroupJoinConfig,
     validate_lifetimes: LeafNodeLifetimePolicy,
     aad: Vec<u8>,
+    #[cfg(feature = "extensions-draft")]
+    safe_aad: Option<crate::framing::SafeAad>,
     /// A previous incarnation of the group to carry past epoch message
     /// secrets over from. Set by [`Self::retain_past_epochs_from`].
     past_group: Option<Box<MlsGroup>>,
@@ -150,6 +156,21 @@ impl ExternalCommitBuilder {
     pub fn with_aad(mut self, aad: Vec<u8>) -> Self {
         self.aad = aad;
         self
+    }
+
+    /// Specifies the Safe AAD items to be included in the external commit,
+    /// replacing any set before. Items must be sorted by [`ComponentId`] in
+    /// strictly-increasing order and contain no duplicates. Building the group
+    /// fails if items are set and the group does not use Safe AAD.
+    ///
+    /// [`ComponentId`]: crate::component::ComponentId
+    #[cfg(feature = "extensions-draft")]
+    pub fn with_safe_aad(
+        mut self,
+        items: Vec<crate::framing::SafeAadItem>,
+    ) -> Result<Self, crate::framing::SafeAadError> {
+        self.safe_aad = Some(crate::framing::SafeAad::from_items(items)?);
+        Ok(self)
     }
 
     /// Carries the past epoch application message secrets of `group`, a
@@ -282,6 +303,8 @@ impl ExternalCommitBuilder {
             ratchet_tree,
             config,
             aad,
+            #[cfg(feature = "extensions-draft")]
+            safe_aad,
             validate_lifetimes,
             past_group,
             #[cfg(feature = "virtual-clients-draft")]
@@ -317,6 +340,8 @@ impl ExternalCommitBuilder {
             proposals,
             config,
             aad,
+            #[cfg(feature = "extensions-draft")]
+            safe_aad,
             past_group,
             #[cfg(feature = "virtual-clients-draft")]
             emulation_group,
@@ -334,6 +359,8 @@ pub struct VerifiedExternalCommitBuilder {
     proposals: Vec<PublicMessageIn>,
     config: MlsGroupJoinConfig,
     aad: Vec<u8>,
+    #[cfg(feature = "extensions-draft")]
+    safe_aad: Option<crate::framing::SafeAad>,
     past_group: Option<Box<MlsGroup>>,
     #[cfg(feature = "virtual-clients-draft")]
     emulation_group: bool,
@@ -369,12 +396,21 @@ impl VerifiedExternalCommitBuilder {
             proposals,
             mut config,
             aad,
+            #[cfg(feature = "extensions-draft")]
+            safe_aad,
             past_group,
             #[cfg(feature = "virtual-clients-draft")]
             emulation_group,
         } = self;
 
         let group_context = public_group.group_context();
+
+        #[cfg(feature = "extensions-draft")]
+        if !group_context.safe_aad_required()
+            && safe_aad.as_ref().is_some_and(|s| !s.items().is_empty())
+        {
+            return Err(ExternalCommitBuilderError::UnexpectedSafeAad);
+        }
 
         // Obtain external_pub from GroupInfo extensions.
         let external_pub = group_info
@@ -530,7 +566,7 @@ impl VerifiedExternalCommitBuilder {
             own_leaf_nodes: vec![],
             aad: vec![],
             #[cfg(feature = "extensions-draft")]
-            safe_aad: crate::framing::SafeAad::empty(),
+            safe_aad: safe_aad.unwrap_or_else(crate::framing::SafeAad::empty),
             group_state: MlsGroupState::Operational,
             public_group,
             group_epoch_secrets,

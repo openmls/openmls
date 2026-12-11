@@ -922,7 +922,7 @@ fn rejoin_with_past_epochs<Provider: OpenMlsProvider>(
         .unwrap()
         .load_psks(provider.storage())
         .unwrap()
-        .build(provider.rand(), provider.crypto(), signer, |_| true)
+        .build(provider.crypto(), signer, |_| true)
         .unwrap()
         .finalize(provider)
         .unwrap()

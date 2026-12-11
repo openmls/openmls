@@ -2066,12 +2066,7 @@ fn external_commit_builder() {
         .expect("error building group")
         .load_psks(bob_provider.storage())
         .expect("error loading psks")
-        .build(
-            bob_provider.rand(),
-            bob_provider.crypto(),
-            &bob_signer,
-            |_| true,
-        )
+        .build(bob_provider.crypto(), &bob_signer, |_| true)
         .expect("error building external commit")
         .finalize(bob_provider)
         .expect("error finalizing external commit");

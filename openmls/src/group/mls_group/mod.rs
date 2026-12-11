@@ -529,6 +529,29 @@ impl MlsGroup {
                 .await?;
         }
 
+        if !self.own_leaf_nodes.is_empty() {
+            self.delete_own_leaf_nodes_and_key_pairs(storage).await?;
+        }
+
+        Ok(())
+    }
+
+    /// Delete our own update leaf nodes and their encryption key pairs, both
+    /// from memory and from storage.
+    #[openmls_traits::maybe_async]
+    pub(crate) async fn delete_own_leaf_nodes_and_key_pairs<Storage: StorageProvider>(
+        &mut self,
+        storage: &Storage,
+    ) -> Result<(), Storage::Error> {
+        // Delete the stored leaf nodes before their key pairs: if a later
+        // delete fails, a key pair leaks, but no stored leaf node is left
+        // without its key pair, which would break processing commits.
+        storage.delete_own_leaf_nodes(self.group_id()).await?;
+        for leaf_node in std::mem::take(&mut self.own_leaf_nodes) {
+            storage
+                .delete_encryption_key_pair(leaf_node.encryption_key())
+                .await?;
+        }
         Ok(())
     }
 
@@ -611,7 +634,7 @@ impl MlsGroup {
             .delete_all_resumption_psk_secrets(self.group_id())
             .await?;
         storage.delete_group_config(self.group_id()).await?;
-        storage.delete_own_leaf_nodes(self.group_id()).await?;
+        self.delete_own_leaf_nodes_and_key_pairs(storage).await?;
         storage.delete_group_state(self.group_id()).await?;
         storage
             .clear_proposal_queue::<GroupId, ProposalRef>(self.group_id())
@@ -636,6 +659,17 @@ impl MlsGroup {
                 self.own_leaf_index().u32(),
             )
             .await?;
+        // A merge stores the new epoch's key pairs before deleting the previous
+        // epoch's, so a failed merge can leave the previous epoch's behind.
+        if let Some(previous_epoch) = self.epoch().as_u64().checked_sub(1) {
+            storage
+                .delete_encryption_epoch_key_pairs(
+                    self.group_id(),
+                    &GroupEpoch::from(previous_epoch),
+                    self.own_leaf_index().u32(),
+                )
+                .await?;
+        }
 
         Ok(())
     }

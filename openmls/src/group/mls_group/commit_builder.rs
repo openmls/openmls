@@ -920,6 +920,11 @@ impl<'a, G: BorrowMut<MlsGroup>> CommitBuilder<'a, LoadedPsks, G> {
         } = cur_stage.group_info_config;
         let lifetime_policy = cur_stage.lifetime_policy;
 
+        // Like the other commit-creating operations, refuse to build a commit
+        // while a commit is already pending (or the group is inactive).
+        // Staging this commit would otherwise silently replace the pending one.
+        builder.group.borrow().is_operational()?;
+
         // Stage the marker before any proposal validation or path computation,
         // so a misconfigured group is rejected before an operation generation is
         // burned. The staged Safe AAD is what gets serialized into the commit's
@@ -1221,9 +1226,6 @@ impl<'a, G: BorrowMut<MlsGroup>> CommitBuilder<'a, LoadedPsks, G> {
             // The spec requires the SafeAAD prefix even with zero items
             // when the target GroupContext has `safe_aad` present, so a
             // bare `aad` would be rejected by SafeAAD-aware receivers.
-            // The joining group carries no application-staged items, so
-            // the prefix is empty unless the builder staged the
-            // virtual-clients marker.
             #[cfg(feature = "extensions-draft")]
             if group.context().safe_aad_required() {
                 crate::framing::safe_aad::assemble_authenticated_data(&group.safe_aad, &aad)

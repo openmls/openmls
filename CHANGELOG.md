@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - [#2328](https://github.com/openmls/openmls/pull/2328): Added `OpenMlsCrypto::random_array` and `OpenMlsCrypto::random_vec` methods that were previously part of the now-removed `OpenMlsRand` trait.
+- [#2320](https://github.com/openmls/openmls/pull/2320): Added `ExternalCommitBuilder::with_safe_aad`, which sets the Safe AAD items an external commit's `authenticated_data` starts with. Previously an external commit always carried an empty Safe AAD. Building the group fails with `ExternalCommitBuilderError::UnexpectedSafeAad` if items are set and the group does not use Safe AAD.
 - [#2195](https://github.com/openmls/openmls/pull/2195): Added `ExternalCommitBuilder::retain_past_epochs_from`, which carries the past epoch application message secrets of a previous incarnation of the group across an external commit. A member that rejoins its own group (e.g. because its group state became unusable) keeps decrypting application messages from epochs it participated in, bounded by the join config's `PastEpochDeletionPolicy` measured against the epoch the rejoin creates (note that the default policy retains no past epochs). Secrets for the epoch of the `GroupInfo` itself also replace the placeholder secrets of the pre-join epoch (#767) — taken from the previous state's current message secrets when it is exactly at that epoch with a matching group context, or from its retained tree for that epoch when it had moved past a stale `GroupInfo` — so messages sealed in that epoch remain decryptable as well. Also added the `PastEpochsGroupIdMismatch`, `PastEpochsCiphersuiteMismatch` and `PastEpochsSignatureKeyMismatch` variants to `ExternalCommitBuilderError`, returned when the provided group does not match the group being joined or belongs to a different member of it.
 
 ### Changed
@@ -20,6 +21,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 - [#2328](https://github.com/openmls/openmls/pull/2328): Removed the `OpenMlsRand` trait. Its methods move to `OpenMlsCrypto`. This also removes the associated type `OpenMlsProvider::RandProvider` and method `OpenMlsProvider::rand()`.
+
+### Fixed
+
+- [#2358](https://github.com/openmls/openmls/pull/2358): Private encryption keys of our own update leaf nodes no longer stay in storage. Merging a commit now deletes the key pairs of all update leaf nodes we created. `MlsGroup::delete` now deletes these key pairs as well. `MlsGroup::clear_pending_proposals` now also discards our pending self-updates and deletes their leaf nodes and key pairs.
+- [#2364](https://github.com/openmls/openmls/pull/2364): `CommitBuilder::build` and `CommitBuilder::build_with_new_signer` did not check the group state, so building and staging a commit while another commit was pending silently replaced the pending commit. They now return the new `CreateCommitError::GroupStateError(MlsGroupStateError::PendingCommit)`, like the other commit-creating operations, and `MlsGroupStateError::UseAfterEviction` if the group is inactive. Applications that create several commits in a row must merge or clear the pending commit in between.
+- [#2365](https://github.com/openmls/openmls/pull/2365): Private encryption keys of past epochs no longer stay in storage after we're removed from a group. `MlsGroup::delete` now also deletes the previous epoch's key pairs, which a merge leaves behind if deleting them fails in the storage provider.
+
+**Note:** These fixes don't remove key pairs that earlier versions already left in storage. Applications should clean up storage: for a group we were removed from, `MlsGroup::delete` now deletes the previous epoch's key pairs. The key pairs of update proposals that earlier versions dropped are no longer referenced by any group and have to be removed from the storage provider directly. The same applies to the key pairs of update leaf nodes, and of past epochs, of groups that were deleted with `MlsGroup::delete` in earlier versions.
 
 ## 0.10.0 (2026-11-23)
 

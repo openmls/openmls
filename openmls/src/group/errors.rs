@@ -222,6 +222,11 @@ impl<StorageError> From<ExternalCommitBuilderError<StorageError>>
                     "Error creating external commit",
                 ))
             }
+            // `join_by_external_commit` doesn't set Safe AAD items.
+            #[cfg(feature = "extensions-draft")]
+            ExternalCommitBuilderError::UnexpectedSafeAad => ExternalCommitError::LibraryError(
+                LibraryError::custom("Unexpected Safe AAD in external commit"),
+            ),
             // These should not happen since `join_by_external_commit` doesn't
             // carry past epoch secrets over.
             ExternalCommitBuilderError::PastEpochsGroupIdMismatch
@@ -541,6 +546,9 @@ pub enum CreateCommitError {
     /// See [`LeafNodeValidationError`] for more details.
     #[error(transparent)]
     LeafNodeValidation(#[from] LeafNodeValidationError),
+    /// See [`MlsGroupStateError`] for more details.
+    #[error(transparent)]
+    GroupStateError(#[from] MlsGroupStateError),
 }
 
 /// Stage commit error
