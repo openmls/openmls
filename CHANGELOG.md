@@ -23,7 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- [#2358](https://github.com/openmls/openmls/pull/2358): Private encryption keys of our own update leaf nodes no longer stay in storage. Merging a commit now deletes the key pairs of all update leaf nodes we created. `MlsGroup::delete` now deletes these key pairs as well. `MlsGroup::clear_pending_proposals` now also discards our pending self-updates and deletes their leaf nodes and key pairs.
 - [#2364](https://github.com/openmls/openmls/pull/2364): `CommitBuilder::build` and `CommitBuilder::build_with_new_signer` did not check the group state, so building and staging a commit while another commit was pending silently replaced the pending commit. They now return the new `CreateCommitError::GroupStateError(MlsGroupStateError::PendingCommit)`, like the other commit-creating operations, and `MlsGroupStateError::UseAfterEviction` if the group is inactive. Applications that create several commits in a row must merge or clear the pending commit in between.
+- [#2365](https://github.com/openmls/openmls/pull/2365): Private encryption keys of past epochs no longer stay in storage after we're removed from a group. `MlsGroup::delete` now also deletes the previous epoch's key pairs, which a merge leaves behind if deleting them fails in the storage provider.
+
+**Note:** These fixes don't remove key pairs that earlier versions already left in storage. Applications should clean up storage: for a group we were removed from, `MlsGroup::delete` now deletes the previous epoch's key pairs. The key pairs of update proposals that earlier versions dropped are no longer referenced by any group and have to be removed from the storage provider directly. The same applies to the key pairs of update leaf nodes, and of past epochs, of groups that were deleted with `MlsGroup::delete` in earlier versions.
 
 ## 0.10.0 (2026-11-23)
 

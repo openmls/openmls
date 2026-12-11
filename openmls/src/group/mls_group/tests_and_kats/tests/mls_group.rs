@@ -1,4 +1,4 @@
-use std::slice::from_ref;
+use std::{cell::RefCell, collections::HashMap, slice::from_ref};
 
 use mls_group::{
     tests_and_kats::utils::{flip_last_byte, setup_alice_bob, setup_alice_bob_group, setup_client},
@@ -14,7 +14,13 @@ use crate::{
     binary_tree::LeafNodeIndex,
     credentials::{test_utils::new_credential, CredentialType, NewSignerBundle},
     framing::*,
-    group::{errors::*, *},
+    group::{
+        errors::*,
+        tests_and_kats::utils::storage_error::{
+            TestProvider, TestStorageError, TestStorageProvider,
+        },
+        *,
+    },
     key_packages::*,
     messages::{
         group_info::GroupInfoTBS, proposals::*, EncryptedGroupSecrets, GroupSecretsError, Welcome,
@@ -4618,5 +4624,116 @@ fn merging_foreign_commit_deletes_unapplied_update_key_pairs() {
     assert!(
         EncryptionKeyPair::read(alice_provider, &unapplied_key).is_none(),
         "the key pair of an unapplied update proposal leaked into storage"
+    );
+}
+
+/// Number of epochs (out of the first few) for which `leaf_index` of
+/// `group_id` still has epoch key pairs in storage.
+fn epoch_key_pair_records(
+    provider: &impl crate::storage::OpenMlsProvider,
+    group_id: &GroupId,
+    leaf_index: LeafNodeIndex,
+) -> usize {
+    use openmls_traits::storage::StorageProvider as _;
+    (0..16u64)
+        .filter(|&epoch| {
+            let key_pairs: Vec<EncryptionKeyPair> = provider
+                .storage()
+                .encryption_epoch_key_pairs(group_id, &GroupEpoch::from(epoch), leaf_index.u32())
+                .unwrap();
+            !key_pairs.is_empty()
+        })
+        .count()
+}
+
+/// An evicted group may stay in storage, so merging our own removal must
+/// already delete our epoch key pairs, not only `MlsGroup::delete`.
+#[openmls_test]
+fn epoch_keys_deleted_when_merging_self_removal() {
+    let alice_provider = &Provider::default();
+    let bob_provider = &Provider::default();
+    let (mut alice_group, _alice_signer, mut bob_group, bob_signer, _, _) =
+        setup_alice_bob_group(ciphersuite, alice_provider, bob_provider);
+    let alice_group_id = alice_group.group_id().clone();
+    let alice_leaf = alice_group.own_leaf_index();
+
+    assert!(epoch_key_pair_records(alice_provider, &alice_group_id, alice_leaf) > 0);
+
+    let (commit, _welcome, _gi) = bob_group
+        .remove_members(bob_provider, &bob_signer, &[alice_group.own_leaf_index()])
+        .unwrap();
+    bob_group.merge_pending_commit(bob_provider).unwrap();
+
+    let commit: MlsMessageIn = commit.into();
+    let processed = alice_group
+        .process_message(alice_provider, commit.try_into_protocol_message().unwrap())
+        .unwrap();
+    let ProcessedMessageContent::StagedCommitMessage(staged) = processed.into_content() else {
+        panic!("expected a staged commit");
+    };
+    assert!(staged.self_removed());
+    alice_group
+        .merge_staged_commit(alice_provider, *staged)
+        .unwrap();
+
+    assert_eq!(
+        epoch_key_pair_records(alice_provider, &alice_group_id, alice_leaf),
+        0,
+        "epoch key pairs survive merging our own removal"
+    );
+}
+
+/// If deleting the previous epoch's key pairs fails during a merge, a later
+/// `MlsGroup::delete` must still remove them.
+#[openmls_test]
+fn epoch_keys_deleted_after_failed_previous_epoch_cleanup() {
+    let alice_provider = &Provider::default();
+    let bob_provider = &Provider::default();
+    let (mut alice_group, _alice_signer, mut bob_group, bob_signer, _, _) =
+        setup_alice_bob_group(ciphersuite, alice_provider, bob_provider);
+    let alice_group_id = alice_group.group_id().clone();
+    let alice_leaf = alice_group.own_leaf_index();
+
+    let commit = bob_group
+        .self_update(bob_provider, &bob_signer, LeafNodeParameters::default())
+        .unwrap()
+        .into_commit();
+    bob_group.merge_pending_commit(bob_provider).unwrap();
+
+    let commit: MlsMessageIn = commit.into();
+    let processed = alice_group
+        .process_message(alice_provider, commit.try_into_protocol_message().unwrap())
+        .unwrap();
+    let ProcessedMessageContent::StagedCommitMessage(staged) = processed.into_content() else {
+        panic!("expected a staged commit");
+    };
+
+    let failing_storage = TestStorageProvider {
+        delegate: alice_provider.storage(),
+        errors: RefCell::new(HashMap::from([(
+            "delete_encryption_epoch_key_pairs",
+            vec![TestStorageError::Injected(
+                "delete previous epoch key pairs",
+            )],
+        )])),
+    };
+    let failing_provider = TestProvider {
+        storage: &failing_storage,
+        crypto: alice_provider.crypto(),
+    };
+    alice_group
+        .merge_staged_commit(&failing_provider, *staged)
+        .expect_err("injected storage error should surface");
+    // Both the previous and the new epoch's key pairs are now stored.
+    assert_eq!(
+        epoch_key_pair_records(alice_provider, &alice_group_id, alice_leaf),
+        2
+    );
+
+    alice_group.delete(alice_provider.storage()).unwrap();
+    assert_eq!(
+        epoch_key_pair_records(alice_provider, &alice_group_id, alice_leaf),
+        0,
+        "previous epoch key pairs survive MlsGroup::delete after a failed merge cleanup"
     );
 }

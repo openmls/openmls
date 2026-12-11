@@ -543,12 +543,16 @@ impl MlsGroup {
         &mut self,
         storage: &Storage,
     ) -> Result<(), Storage::Error> {
+        // Delete the stored leaf nodes before their key pairs: if a later
+        // delete fails, a key pair leaks, but no stored leaf node is left
+        // without its key pair, which would break processing commits.
+        storage.delete_own_leaf_nodes(self.group_id()).await?;
         for leaf_node in std::mem::take(&mut self.own_leaf_nodes) {
             storage
                 .delete_encryption_key_pair(leaf_node.encryption_key())
                 .await?;
         }
-        storage.delete_own_leaf_nodes(self.group_id()).await
+        Ok(())
     }
 
     /// Get a reference to the group context [`Extensions`] of this [`MlsGroup`].
@@ -655,6 +659,17 @@ impl MlsGroup {
                 self.own_leaf_index().u32(),
             )
             .await?;
+        // A merge stores the new epoch's key pairs before deleting the previous
+        // epoch's, so a failed merge can leave the previous epoch's behind.
+        if let Some(previous_epoch) = self.epoch().as_u64().checked_sub(1) {
+            storage
+                .delete_encryption_epoch_key_pairs(
+                    self.group_id(),
+                    &GroupEpoch::from(previous_epoch),
+                    self.own_leaf_index().u32(),
+                )
+                .await?;
+        }
 
         Ok(())
     }
