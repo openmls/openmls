@@ -33,7 +33,8 @@ use crate::{
     },
     tree::sender_ratchet::SenderRatchetConfiguration,
     treesync::{
-        errors::ApplyUpdatePathError, node::leaf_node::Capabilities, LeafNodeParameters, TreeSync,
+        errors::ApplyUpdatePathError, node::leaf_node::Capabilities, EncryptionKey,
+        LeafNodeParameters, TreeSync,
     },
 };
 
@@ -4450,4 +4451,134 @@ fn commit_with_new_signer_signs_group_info_with_new_signer() {
         ProposalStore::new(),
     )
     .expect("Charlie failed to track the group from the exported GroupInfo");
+}
+
+/// Returns the encryption key of the leaf node that the most recent
+/// `propose_self_update` call queued in `group`.
+fn last_proposed_update_key(group: &MlsGroup) -> EncryptionKey {
+    group
+        .own_leaf_nodes
+        .last()
+        .expect("no own update leaf node queued")
+        .encryption_key()
+        .clone()
+}
+
+/// When we merge our own commit, none of our pending update proposals are
+/// applied (a committer can't apply an update proposal for its own leaf). The
+/// encryption key pairs generated for those updates are dead and must be
+/// deleted from storage.
+#[openmls_test]
+fn merging_own_commit_deletes_unapplied_update_key_pairs() {
+    let alice_provider = &Provider::default();
+    let bob_provider = &Provider::default();
+    let (mut alice_group, alice_signer, _bob_group, _bob_signer, _, _) =
+        setup_alice_bob_group(ciphersuite, alice_provider, bob_provider);
+
+    // === Alice proposes an update, then commits herself ===
+    alice_group
+        .propose_self_update(alice_provider, &alice_signer, LeafNodeParameters::default())
+        .expect("error proposing self update");
+    let update_key = last_proposed_update_key(&alice_group);
+    assert!(
+        EncryptionKeyPair::read(alice_provider, &update_key).is_some(),
+        "the update leaf's key pair should be stored after proposing"
+    );
+
+    alice_group
+        .self_update(alice_provider, &alice_signer, LeafNodeParameters::default())
+        .expect("error creating self-update commit");
+    alice_group
+        .merge_pending_commit(alice_provider)
+        .expect("error merging pending commit");
+
+    // The update was not applied and its proposal is gone, so its key pair
+    // is unreachable and must have been deleted.
+    assert_ne!(
+        alice_group.own_leaf_node().unwrap().encryption_key(),
+        &update_key
+    );
+    assert!(
+        EncryptionKeyPair::read(alice_provider, &update_key).is_none(),
+        "the key pair of an unapplied update proposal leaked into storage"
+    );
+}
+
+/// When we merge someone else's commit that applies one of our update
+/// proposals, the key pairs of our other (unapplied) update proposals are dead
+/// and must be deleted from storage.
+#[openmls_test]
+fn merging_foreign_commit_deletes_unapplied_update_key_pairs() {
+    let alice_provider = &Provider::default();
+    let bob_provider = &Provider::default();
+    let (mut alice_group, alice_signer, mut bob_group, bob_signer, _, _) =
+        setup_alice_bob_group(ciphersuite, alice_provider, bob_provider);
+
+    // === Alice proposes two updates ===
+    let (_unapplied_proposal, _) = alice_group
+        .propose_self_update(alice_provider, &alice_signer, LeafNodeParameters::default())
+        .expect("error proposing first self update");
+    let unapplied_key = last_proposed_update_key(&alice_group);
+
+    let (applied_proposal, _) = alice_group
+        .propose_self_update(alice_provider, &alice_signer, LeafNodeParameters::default())
+        .expect("error proposing second self update");
+    let applied_key = last_proposed_update_key(&alice_group);
+
+    assert!(EncryptionKeyPair::read(alice_provider, &unapplied_key).is_some());
+    assert!(EncryptionKeyPair::read(alice_provider, &applied_key).is_some());
+
+    // === Bob only receives the second update and commits it ===
+    let processed_message = bob_group
+        .process_message(
+            bob_provider,
+            applied_proposal.into_protocol_message().unwrap(),
+        )
+        .expect("bob failed processing the update proposal");
+    let ProcessedMessageContent::ProposalMessage(proposal_msg) = processed_message.into_content()
+    else {
+        panic!("expected proposal");
+    };
+    bob_group
+        .store_pending_proposal(bob_provider.storage(), *proposal_msg)
+        .unwrap();
+
+    let (commit, _, _) = bob_group
+        .commit_to_pending_proposals(bob_provider, &bob_signer)
+        .expect("error committing to pending proposals");
+    bob_group
+        .merge_pending_commit(bob_provider)
+        .expect("error merging pending commit");
+
+    // === Alice merges Bob's commit ===
+    let processed_message = alice_group
+        .process_message(alice_provider, commit.into_protocol_message().unwrap())
+        .expect("alice failed processing the commit");
+    let ProcessedMessageContent::StagedCommitMessage(staged_commit) =
+        processed_message.into_content()
+    else {
+        panic!("expected a commit");
+    };
+    alice_group
+        .merge_staged_commit(alice_provider, *staged_commit)
+        .expect("error merging commit");
+
+    assert_eq!(
+        alice_group.epoch_authenticator(),
+        bob_group.epoch_authenticator()
+    );
+    assert_eq!(
+        alice_group.own_leaf_node().unwrap().encryption_key(),
+        &applied_key
+    );
+
+    // The applied update's key pair has moved into the epoch key pairs, so
+    // the standalone copy is deleted.
+    assert!(EncryptionKeyPair::read(alice_provider, &applied_key).is_none());
+    // The other update was not applied and its proposal is gone, so its key
+    // pair is unreachable and must have been deleted.
+    assert!(
+        EncryptionKeyPair::read(alice_provider, &unapplied_key).is_none(),
+        "the key pair of an unapplied update proposal leaked into storage"
+    );
 }

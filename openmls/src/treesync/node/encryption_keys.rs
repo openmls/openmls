@@ -2,7 +2,7 @@ use std::fmt::Debug;
 
 use openmls_traits::{
     crypto::OpenMlsCrypto,
-    storage::{StorageProvider as StorageProviderTrait, CURRENT_VERSION},
+    storage::StorageProvider as StorageProviderTrait,
     types::{Ciphersuite, HpkeCiphertext, HpkeKeyPair},
 };
 use serde::{Deserialize, Serialize};
@@ -211,19 +211,6 @@ impl EncryptionKeyPair {
             .await
             .ok()
             .flatten()
-    }
-
-    /// Delete the [`EncryptionKeyPair`] from the store of the `provider`.
-    ///
-    /// This must only be used for encryption key pairs that are generated for
-    /// update leaf nodes. All other encryption key pairs are stored as part
-    /// of the key package or the epoch encryption key pairs.
-    #[openmls_traits::maybe_async]
-    pub(crate) async fn delete<Storage: StorageProviderTrait<CURRENT_VERSION>>(
-        &self,
-        store: &Storage,
-    ) -> Result<(), Storage::Error> {
-        store.delete_encryption_key_pair(self.public_key()).await
     }
 
     pub(crate) fn public_key(&self) -> &EncryptionKey {
