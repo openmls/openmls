@@ -322,6 +322,58 @@ async fn key_material_roundtrip() {
     assert!(psk_bundle_after_delete.is_none());
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn delete_all_epoch_key_pairs_of_one_group() {
+    let group_id = TestGroupId(b"group".to_vec());
+    let other_group_id = TestGroupId(b"group-other".to_vec());
+    let epochs = [b"epoch-1".to_vec(), b"epoch-2".to_vec()];
+    let leaf_indices = [0, 5];
+    let key_pairs = vec![TestHpkeKeyPair(b"epoch-pair".to_vec())];
+
+    let mut connection = sqlx::SqliteConnection::connect("sqlite::memory:")
+        .await
+        .unwrap();
+    let mut storage = SqliteStorageProvider::<JsonCodec>::new(&mut connection);
+    storage.run_migrations().await.unwrap();
+
+    for group_id in [&group_id, &other_group_id] {
+        for epoch in &epochs {
+            for leaf_index in leaf_indices {
+                storage
+                    .write_encryption_epoch_key_pairs(
+                        group_id,
+                        &TestEpochKey(epoch.clone()),
+                        leaf_index,
+                        &key_pairs,
+                    )
+                    .await
+                    .unwrap();
+            }
+        }
+    }
+
+    storage
+        .delete_all_encryption_epoch_key_pairs(&group_id)
+        .await
+        .unwrap();
+
+    for epoch in &epochs {
+        for leaf_index in leaf_indices {
+            let epoch = TestEpochKey(epoch.clone());
+            let deleted: Vec<TestHpkeKeyPair> = storage
+                .encryption_epoch_key_pairs(&group_id, &epoch, leaf_index)
+                .await
+                .unwrap();
+            assert!(deleted.is_empty());
+            let kept: Vec<TestHpkeKeyPair> = storage
+                .encryption_epoch_key_pairs(&other_group_id, &epoch, leaf_index)
+                .await
+                .unwrap();
+            assert_eq!(key_pairs, kept);
+        }
+    }
+}
+
 fn assert_send<F: std::future::Future + Send>(future: F) -> F {
     future
 }

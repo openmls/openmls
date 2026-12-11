@@ -682,6 +682,13 @@ impl<C: Codec, ConnectionRef: Borrow<Connection>> StorageProvider<STORAGE_PROVID
         )
     }
 
+    fn delete_all_encryption_epoch_key_pairs<GroupId: traits::GroupId<STORAGE_PROVIDER_VERSION>>(
+        &self,
+        group_id: &GroupId,
+    ) -> Result<(), Self::Error> {
+        StorableKeyRef(group_id).delete_all_epoch_key_pairs::<C>(self.connection.borrow())
+    }
+
     fn delete_key_package<KeyPackageRef: traits::HashReference<STORAGE_PROVIDER_VERSION>>(
         &self,
         hash_ref: &KeyPackageRef,

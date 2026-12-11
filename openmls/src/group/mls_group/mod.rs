@@ -326,6 +326,31 @@ pub struct MlsGroup {
     emulation_group: bool,
 }
 
+/// Whether deleting a group's state also deletes its virtual-clients
+/// derivation-epoch log.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum DerivationEpochLog {
+    Delete,
+    #[cfg(feature = "virtual-clients-draft")]
+    Keep,
+}
+
+#[cfg(feature = "virtual-clients-draft")]
+impl DerivationEpochLog {
+    /// What happens to a replaced group's derivation-epoch log. A new emulation
+    /// group keeps it, so that it can process messages that siblings sent
+    /// under the derivation epochs in it. A new regular group deletes it,
+    /// because [`MlsGroup::load`] loads a group with a derivation-epoch log as
+    /// an emulation group.
+    pub(super) fn of_replaced_group(new_group_is_emulation_group: bool) -> Self {
+        if new_group_is_emulation_group {
+            Self::Keep
+        } else {
+            Self::Delete
+        }
+    }
+}
+
 impl MlsGroup {
     // === Configuration ===
 
@@ -543,11 +568,29 @@ impl MlsGroup {
         &mut self,
         storage: &Storage,
     ) -> Result<(), Storage::Error> {
+        Self::delete_stored_own_leaf_nodes_and_key_pairs(
+            storage,
+            self.group_id(),
+            &self.own_leaf_nodes,
+        )
+        .await?;
+        self.own_leaf_nodes.clear();
+        Ok(())
+    }
+
+    /// Delete the stored own leaf nodes of the group with ID `group_id` and the
+    /// encryption key pairs of `own_leaf_nodes`.
+    #[openmls_traits::maybe_async]
+    async fn delete_stored_own_leaf_nodes_and_key_pairs<Storage: StorageProvider>(
+        storage: &Storage,
+        group_id: &GroupId,
+        own_leaf_nodes: &[LeafNode],
+    ) -> Result<(), Storage::Error> {
         // Delete the stored leaf nodes before their key pairs: if a later
         // delete fails, a key pair leaks, but no stored leaf node is left
         // without its key pair, which would break processing commits.
-        storage.delete_own_leaf_nodes(self.group_id()).await?;
-        for leaf_node in std::mem::take(&mut self.own_leaf_nodes) {
+        storage.delete_own_leaf_nodes(group_id).await?;
+        for leaf_node in own_leaf_nodes {
             storage
                 .delete_encryption_key_pair(leaf_node.encryption_key())
                 .await?;
@@ -626,50 +669,55 @@ impl MlsGroup {
         &mut self,
         storage: &Storage,
     ) -> Result<(), Storage::Error> {
-        PublicGroup::delete(storage, self.group_id()).await?;
-        storage.delete_own_leaf_index(self.group_id()).await?;
-        storage.delete_group_epoch_secrets(self.group_id()).await?;
-        storage.delete_message_secrets(self.group_id()).await?;
+        Self::delete_stored_state(
+            storage,
+            self.group_id(),
+            &self.own_leaf_nodes,
+            DerivationEpochLog::Delete,
+        )
+        .await?;
+        self.own_leaf_nodes.clear();
+        self.proposal_store_mut().empty();
+        Ok(())
+    }
+
+    /// Delete the stored state of the group with ID `group_id`, including the
+    /// encryption key pairs of all its epochs and of `own_leaf_nodes`. Keep or
+    /// delete the group's virtual-clients derivation-epoch log as
+    /// `derivation_epoch_log` says.
+    #[cfg_attr(not(feature = "virtual-clients-draft"), allow(unused_variables))]
+    #[openmls_traits::maybe_async]
+    async fn delete_stored_state<Storage: crate::storage::StorageProvider>(
+        storage: &Storage,
+        group_id: &GroupId,
+        own_leaf_nodes: &[LeafNode],
+        derivation_epoch_log: DerivationEpochLog,
+    ) -> Result<(), Storage::Error> {
+        PublicGroup::delete(storage, group_id).await?;
+        storage.delete_own_leaf_index(group_id).await?;
+        storage.delete_group_epoch_secrets(group_id).await?;
+        storage.delete_message_secrets(group_id).await?;
+        storage.delete_all_resumption_psk_secrets(group_id).await?;
+        storage.delete_group_config(group_id).await?;
+        Self::delete_stored_own_leaf_nodes_and_key_pairs(storage, group_id, own_leaf_nodes).await?;
+        storage.delete_group_state(group_id).await?;
         storage
-            .delete_all_resumption_psk_secrets(self.group_id())
-            .await?;
-        storage.delete_group_config(self.group_id()).await?;
-        self.delete_own_leaf_nodes_and_key_pairs(storage).await?;
-        storage.delete_group_state(self.group_id()).await?;
-        storage
-            .clear_proposal_queue::<GroupId, ProposalRef>(self.group_id())
+            .clear_proposal_queue::<GroupId, ProposalRef>(group_id)
             .await?;
 
         #[cfg(feature = "extensions-draft")]
         storage
-            .delete_application_export_tree::<_, ApplicationExportTree>(self.group_id())
+            .delete_application_export_tree::<_, ApplicationExportTree>(group_id)
             .await?;
 
         // The derivation-epoch state itself is keyed on the epoch rather than on
         // this group, so it only goes if this group held the last reference.
         #[cfg(feature = "virtual-clients-draft")]
-        self.drop_all_vc_derivation_epoch_references(storage)
-            .await?;
+        Self::drop_vc_derivation_epoch_references(storage, group_id, derivation_epoch_log).await?;
 
-        self.proposal_store_mut().empty();
         storage
-            .delete_encryption_epoch_key_pairs(
-                self.group_id(),
-                &self.epoch(),
-                self.own_leaf_index().u32(),
-            )
+            .delete_all_encryption_epoch_key_pairs(group_id)
             .await?;
-        // A merge stores the new epoch's key pairs before deleting the previous
-        // epoch's, so a failed merge can leave the previous epoch's behind.
-        if let Some(previous_epoch) = self.epoch().as_u64().checked_sub(1) {
-            storage
-                .delete_encryption_epoch_key_pairs(
-                    self.group_id(),
-                    &GroupEpoch::from(previous_epoch),
-                    self.own_leaf_index().u32(),
-                )
-                .await?;
-        }
 
         Ok(())
     }
@@ -1048,23 +1096,24 @@ impl MlsGroup {
         Ok(result)
     }
 
-    /// Drop every reference this group holds to a derivation epoch, both its
-    /// emulation bindings and its own derivation-epoch log, then sweep the
-    /// epochs that are now unreferenced.
+    /// Drop the references that the group with ID `group_id` holds to
+    /// derivation epochs: its emulation bindings and, if
+    /// `derivation_epoch_log` says so, its own derivation-epoch log. Then sweep
+    /// the epochs that are now unreferenced.
     #[cfg(feature = "virtual-clients-draft")]
     #[openmls_traits::maybe_async]
-    async fn drop_all_vc_derivation_epoch_references<Storage: StorageProvider>(
-        &self,
+    async fn drop_vc_derivation_epoch_references<Storage: StorageProvider>(
         storage: &Storage,
+        group_id: &GroupId,
+        derivation_epoch_log: DerivationEpochLog,
     ) -> Result<(), Storage::Error> {
         use crate::components::vc_derivation_info::EpochId;
 
-        storage
-            .delete_all_vc_emulation_bindings(self.group_id())
-            .await?;
-        storage
-            .delete_vc_derivation_epoch_log(self.group_id())
-            .await?;
+        storage.delete_all_vc_emulation_bindings(group_id).await?;
+        match derivation_epoch_log {
+            DerivationEpochLog::Delete => storage.delete_vc_derivation_epoch_log(group_id).await?,
+            DerivationEpochLog::Keep => {}
+        }
         storage
             .delete_unreferenced_vc_derivation_epoch_states::<EpochId>()
             .await?;
@@ -1352,6 +1401,37 @@ impl MlsGroup {
                 previous_own_leaf_index.u32(),
             )
             .await
+    }
+
+    /// Delete the stored state of the group with the given ID, including the
+    /// encryption key pairs of all its epochs. This also deletes the state of
+    /// a group that can't be loaded, for example because a record is missing
+    /// or can't be decoded.
+    ///
+    /// The encryption key pairs of our own update leaf nodes are stored under
+    /// their public keys, so they are only deleted if the stored leaf nodes can
+    /// be loaded. If they can't, the key pairs stay in storage.
+    ///
+    /// When the `virtual-clients-draft` feature is enabled,
+    /// `derivation_epoch_log` says whether the group's derivation-epoch log is
+    /// kept. The retention policy of the group that takes over the group ID
+    /// drops a kept log's epochs over time.
+    ///
+    /// Returns an error if deleting from storage fails.
+    #[openmls_traits::maybe_async]
+    pub(super) async fn delete_replaced_group<Storage: StorageProvider>(
+        storage: &Storage,
+        group_id: &GroupId,
+        derivation_epoch_log: DerivationEpochLog,
+    ) -> Result<(), Storage::Error> {
+        let own_leaf_nodes = match storage.own_leaf_nodes(group_id).await {
+            Ok(own_leaf_nodes) => own_leaf_nodes,
+            Err(e) => {
+                log::warn!("Can't load the own leaf nodes of a replaced group, so their key pairs stay in storage: {e:?}");
+                Vec::new()
+            }
+        };
+        Self::delete_stored_state(storage, group_id, &own_leaf_nodes, derivation_epoch_log).await
     }
 
     /// Stores the state of this group. Only to be called from constructors to

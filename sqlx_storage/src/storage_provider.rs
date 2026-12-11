@@ -713,6 +713,16 @@ impl<C: Codec> StorageProvider<CURRENT_VERSION> for SqliteStorageProvider<'_, C>
         task.await
     }
 
+    async fn delete_all_encryption_epoch_key_pairs<GroupId: traits::GroupId<CURRENT_VERSION>>(
+        &self,
+        group_id: &GroupId,
+    ) -> Result<(), Self::Error> {
+        let storable = self.wrap_storable_group_id_ref(group_id);
+        let mut connection = self.connection.lock().await;
+        let task = storable.delete_all_epoch_key_pairs(&mut **connection);
+        task.await
+    }
+
     async fn delete_key_package<KeyPackageRef: traits::HashReference<CURRENT_VERSION>>(
         &self,
         hash_ref: &KeyPackageRef,
@@ -1244,6 +1254,20 @@ impl<GroupId: Key<CURRENT_VERSION>, C: Codec> StorableGroupIdRef<'_, GroupId, C>
             group_id,
             epoch_key,
             leaf_index,
+        )
+        .execute(executor)
+        .await?;
+        Ok(())
+    }
+
+    async fn delete_all_epoch_key_pairs(
+        &self,
+        executor: impl SqliteExecutor<'_>,
+    ) -> sqlx::Result<()> {
+        let group_id = KeyRefWrapper::<_, C>(self.0, PhantomData);
+        query!(
+            "DELETE FROM openmls_epoch_key_pairs WHERE group_id = ?",
+            group_id,
         )
         .execute(executor)
         .await?;
