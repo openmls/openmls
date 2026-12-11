@@ -347,7 +347,7 @@ impl DecryptedMessage {
 /// Result of [`UnverifiedMessage::verify`].
 pub(crate) struct VerifiedMessage {
     pub(crate) content: AuthenticatedContent,
-    pub(crate) credential: Credential,
+    pub(crate) credential: CredentialWithKey,
     #[cfg(feature = "virtual-clients-draft")]
     pub(crate) emulator_sender_leaf_index: Option<LeafNodeIndex>,
 }
@@ -372,7 +372,7 @@ pub(crate) enum SenderContext {
 #[derive(Debug, Clone)]
 pub struct UnverifiedMessage {
     verifiable_content: VerifiableAuthenticatedContentIn,
-    credential: Credential,
+    credential: CredentialWithKey,
     sender_pk: OpenMlsSignaturePublicKey,
     sender_context: Option<SenderContext>,
     /// See [`DecryptedMessage::emulator_sender_leaf_index`].
@@ -384,7 +384,7 @@ impl UnverifiedMessage {
     /// Construct an [UnverifiedMessage] from a [DecryptedMessage] and an optional [Credential].
     pub(crate) fn from_decrypted_message(
         decrypted_message: DecryptedMessage,
-        credential: Credential,
+        credential: CredentialWithKey,
         sender_pk: OpenMlsSignaturePublicKey,
         sender_context: Option<SenderContext>,
     ) -> Self {
@@ -439,6 +439,7 @@ pub struct ProcessedMessage {
     authenticated_data: Vec<u8>,
     content: ProcessedMessageContent,
     credential: Credential,
+    signature_key: SignaturePublicKey,
     /// See [`Self::emulator_sender_leaf_index`].
     #[cfg(feature = "virtual-clients-draft")]
     emulator_sender_leaf_index: Option<LeafNodeIndex>,
@@ -460,7 +461,7 @@ impl ProcessedMessage {
         sender: Sender,
         authenticated_data: Vec<u8>,
         content: ProcessedMessageContent,
-        credential: Credential,
+        credential: CredentialWithKey,
         #[cfg(feature = "virtual-clients-draft")] emulator_sender_leaf_index: Option<LeafNodeIndex>,
     ) -> Self {
         Self {
@@ -469,7 +470,8 @@ impl ProcessedMessage {
             sender,
             authenticated_data,
             content,
-            credential,
+            credential: credential.credential,
+            signature_key: credential.signature_key,
             #[cfg(feature = "virtual-clients-draft")]
             emulator_sender_leaf_index,
             #[cfg(feature = "extensions-draft")]
@@ -597,6 +599,11 @@ impl ProcessedMessage {
     /// Returns the credential of the message.
     pub fn credential(&self) -> &Credential {
         &self.credential
+    }
+
+    /// Returns the signature public key of the message's sender.
+    pub fn signature_key(&self) -> &SignaturePublicKey {
+        &self.signature_key
     }
 
     /// Safely export a value if the content of the processed message is a
