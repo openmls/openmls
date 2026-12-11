@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- [#XXXX](https://github.com/openmls/openmls/pull/XXXX): **Breaking:** Added `StorageProvider::delete_all_encryption_epoch_key_pairs`, which deletes the encryption epoch key pairs of a group for all epochs and leaf indices. Storage providers have to implement it.
+- [#2366](https://github.com/openmls/openmls/pull/2366): **Breaking:** Added `StorageProvider::delete_all_encryption_epoch_key_pairs`, which deletes the encryption epoch key pairs of a group for all epochs and leaf indices. Storage providers have to implement it.
 - [#2328](https://github.com/openmls/openmls/pull/2328): Added `OpenMlsCrypto::random_array` and `OpenMlsCrypto::random_vec` methods that were previously part of the now-removed `OpenMlsRand` trait.
 
 ### Changed
