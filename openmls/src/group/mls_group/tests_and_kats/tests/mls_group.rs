@@ -4589,8 +4589,11 @@ fn merging_foreign_commit_deletes_unapplied_update_key_pairs() {
     );
 }
 
-fn epoch_key_pair_records(provider: &openmls_rust_crypto::OpenMlsRustCrypto) -> usize {
-    use openmls_traits::OpenMlsProvider as _;
+fn epoch_key_pair_records(
+    provider: &impl openmls_traits::OpenMlsProvider<
+        StorageProvider = openmls_memory_storage::MemoryStorage,
+    >,
+) -> usize {
     provider
         .storage()
         .values
