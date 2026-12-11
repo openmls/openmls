@@ -1,6 +1,7 @@
 use openmls_traits::{crypto::OpenMlsCrypto, signatures::Signer, types::Ciphersuite};
 use tls_codec::Serialize;
 
+use super::DerivationEpochLog;
 #[cfg(feature = "extensions-draft")]
 use crate::schedule::application_export_tree::ApplicationExportTree;
 use crate::{
@@ -286,9 +287,18 @@ impl MlsGroupBuilder {
         let resumption_psk = group_epoch_secrets.resumption_psk();
         resumption_psk_store.add(public_group.group_context().epoch(), resumption_psk.clone());
 
-        MlsGroup::delete_replaced_group(provider.storage(), public_group.group_id())
-            .await
-            .map_err(NewGroupError::StorageError)?;
+        #[cfg(feature = "virtual-clients-draft")]
+        let derivation_epoch_log =
+            DerivationEpochLog::of_replaced_group(mls_group_create_config.emulation_group);
+        #[cfg(not(feature = "virtual-clients-draft"))]
+        let derivation_epoch_log = DerivationEpochLog::Delete;
+        MlsGroup::delete_replaced_group(
+            provider.storage(),
+            public_group.group_id(),
+            derivation_epoch_log,
+        )
+        .await
+        .map_err(NewGroupError::StorageError)?;
 
         #[cfg(feature = "extensions-draft")]
         #[cfg_attr(not(feature = "virtual-clients-draft"), allow(unused_mut))]
@@ -909,9 +919,13 @@ async fn build_vc_internal<Provider: OpenMlsProvider>(
         emulation_group: false,
     };
 
-    MlsGroup::delete_replaced_group(provider.storage(), &group_id)
-        .await
-        .map_err(NewGroupError::StorageError)?;
+    MlsGroup::delete_replaced_group(
+        provider.storage(),
+        &group_id,
+        DerivationEpochLog::of_replaced_group(mls_group.emulation_group),
+    )
+    .await
+    .map_err(NewGroupError::StorageError)?;
 
     // Bind epoch 0 of the new group to the derivation epoch so later VC
     // operations in this group resolve the right derivation epoch state.

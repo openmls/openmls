@@ -7,6 +7,7 @@ use super::CommitMessageBundle;
 #[cfg(doc)]
 use crate::treesync::LeafNodeParameters;
 
+use crate::group::mls_group::DerivationEpochLog;
 use crate::{
     binary_tree::LeafNodeIndex,
     credentials::CredentialWithKey,
@@ -582,7 +583,11 @@ impl CommitBuilder<'_, super::Complete, MlsGroup> {
             group.mls_group_config.wire_format_policy = wire_format_policy;
         }
 
-        MlsGroup::delete_replaced_group(provider.storage(), group.group_id())
+        #[cfg(feature = "virtual-clients-draft")]
+        let derivation_epoch_log = DerivationEpochLog::of_replaced_group(group.emulation_group);
+        #[cfg(not(feature = "virtual-clients-draft"))]
+        let derivation_epoch_log = DerivationEpochLog::Delete;
+        MlsGroup::delete_replaced_group(provider.storage(), group.group_id(), derivation_epoch_log)
             .await
             .map_err(ExternalCommitBuilderFinalizeError::StorageError)?;
 

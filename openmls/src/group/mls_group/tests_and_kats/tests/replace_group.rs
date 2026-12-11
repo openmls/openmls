@@ -1,6 +1,10 @@
 use openmls_basic_credential::SignatureKeyPair;
 use openmls_test::openmls_test;
-use openmls_traits::{storage::StorageProvider as _, OpenMlsProvider};
+use openmls_traits::{
+    storage::{traits, Entity, StorageProvider as _, CURRENT_VERSION},
+    types::Ciphersuite,
+    OpenMlsProvider,
+};
 
 use crate::{
     credentials::{test_utils::new_credential, CredentialWithKey},
@@ -297,6 +301,76 @@ fn replacing_a_group_on_creation_deletes_old_instance_state() {
     assert_no_pending_state(alice_provider, alice_group.group_id());
 }
 
+/// A stored join config that doesn't decode as an `MlsGroupJoinConfig`.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct UndecodableJoinConfig(String);
+
+impl Entity<CURRENT_VERSION> for UndecodableJoinConfig {}
+impl traits::MlsGroupJoinConfig<CURRENT_VERSION> for UndecodableJoinConfig {}
+
+/// Alice queues an update proposal, `break_group` leaves her group in a state
+/// that `MlsGroup::load` can't load, and Alice replaces the group on creation.
+fn assert_replacing_unloadable_group_deletes_its_state<P: OpenMlsProvider>(
+    ciphersuite: Ciphersuite,
+    alice_provider: &P,
+    bob_provider: &P,
+    break_group: impl FnOnce(&P, &GroupId),
+) {
+    let (mut alice_group, alice_signer, _bob_group, _bob_signer, alice_credential, _) =
+        setup_alice_bob_group(ciphersuite, alice_provider, bob_provider);
+    let update_key = propose_unsent_update(alice_provider, &mut alice_group, &alice_signer);
+    let old_location = EpochKeyPairsLocation::of(&alice_group);
+    assert!(!old_location.stored_key_pairs(alice_provider).is_empty());
+
+    break_group(alice_provider, alice_group.group_id());
+    assert!(!matches!(
+        MlsGroup::load(alice_provider.storage(), alice_group.group_id()),
+        Ok(Some(_))
+    ));
+
+    let alice_group = MlsGroup::builder()
+        .ciphersuite(ciphersuite)
+        .with_group_id(alice_group.group_id().clone())
+        .replace_old_group()
+        .build(alice_provider, &alice_signer, alice_credential)
+        .unwrap();
+
+    assert!(old_location.stored_key_pairs(alice_provider).is_empty());
+    assert!(stored_encryption_key_pair(alice_provider, &update_key).is_none());
+    assert_no_pending_state(alice_provider, alice_group.group_id());
+}
+
+#[openmls_test]
+fn replacing_an_undecodable_group_deletes_its_state() {
+    assert_replacing_unloadable_group_deletes_its_state(
+        ciphersuite,
+        &Provider::default(),
+        &Provider::default(),
+        |provider, group_id| {
+            provider
+                .storage()
+                .write_mls_join_config(group_id, &UndecodableJoinConfig("undecodable".into()))
+                .unwrap();
+            assert!(MlsGroup::load(provider.storage(), group_id).is_err());
+        },
+    );
+}
+
+#[openmls_test]
+fn replacing_a_partly_deleted_group_deletes_its_state() {
+    assert_replacing_unloadable_group_deletes_its_state(
+        ciphersuite,
+        &Provider::default(),
+        &Provider::default(),
+        |provider, group_id| {
+            provider.storage().delete_group_config(group_id).unwrap();
+            assert!(MlsGroup::load(provider.storage(), group_id)
+                .unwrap()
+                .is_none());
+        },
+    );
+}
+
 #[openmls_test]
 fn creating_a_group_deletes_orphaned_epoch_key_pairs() {
     let provider = &Provider::default();
@@ -373,4 +447,47 @@ fn replacing_an_emulation_group_keeps_its_derivation_epochs() {
         .vc_derivation_epoch_state(&old_epoch_id)
         .unwrap();
     assert!(old_state.is_some());
+}
+
+#[cfg(feature = "virtual-clients-draft")]
+#[openmls_test]
+fn replacing_an_emulation_group_with_a_regular_group_deletes_its_derivation_epochs() {
+    use crate::components::vc_derivation_info::{
+        VcDerivationEpochLogEntry, VcDerivationEpochState,
+    };
+
+    let provider = &Provider::default();
+    let (credential, signer) =
+        new_credential(provider, b"Emulator", ciphersuite.signature_algorithm());
+    let config = MlsGroupCreateConfig::builder()
+        .ciphersuite(ciphersuite)
+        .emulation_group(true)
+        .build();
+    let old_group = MlsGroup::new(provider, &signer, &config, credential.clone()).unwrap();
+    let old_epoch_id = old_group
+        .newest_vc_derivation_epoch(provider.storage())
+        .unwrap()
+        .unwrap();
+
+    let new_group = MlsGroup::builder()
+        .ciphersuite(ciphersuite)
+        .with_group_id(old_group.group_id().clone())
+        .replace_old_group()
+        .build(provider, &signer, credential)
+        .unwrap();
+
+    let loaded_group = MlsGroup::load(provider.storage(), new_group.group_id())
+        .unwrap()
+        .unwrap();
+    assert!(!loaded_group.is_emulation_group());
+    let entries: Vec<VcDerivationEpochLogEntry> = provider
+        .storage()
+        .vc_derivation_epoch_log_entries(new_group.group_id())
+        .unwrap();
+    assert!(entries.is_empty());
+    let old_state: Option<VcDerivationEpochState> = provider
+        .storage()
+        .vc_derivation_epoch_state(&old_epoch_id)
+        .unwrap();
+    assert!(old_state.is_none());
 }

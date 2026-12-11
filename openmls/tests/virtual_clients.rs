@@ -3267,6 +3267,126 @@ fn vc_batch_key_packages_join_in_any_order() {
 }
 
 #[openmls_test]
+fn vc_key_package_welcome_failing_in_into_group_keeps_the_replaced_group() {
+    use openmls::{
+        components::vc_derivation_info::{
+            assemble_vc_key_package_upload, process_vc_key_package_upload, VirtualClientsError,
+        },
+        group::WelcomeError,
+    };
+
+    let alice_a_provider = Provider::default();
+    let alice_b_provider = Provider::default();
+    let bob_provider = Provider::default();
+    let (vc_signer, vc_credential) =
+        shared_vc_identity(ciphersuite, &alice_a_provider, &alice_b_provider);
+    let (mut emulator_a, emulator_a_signer) =
+        make_emulator_group(ciphersuite, &alice_a_provider, b"AliceEmulatorA", true);
+    add_emulator_client(
+        ciphersuite,
+        &mut emulator_a,
+        &alice_a_provider,
+        &emulator_a_signer,
+        &alice_b_provider,
+        b"AliceEmulatorB",
+    );
+
+    // alice_b learns about alice_a's virtual-client KeyPackage through an
+    // upload.
+    let mut batch = KeyPackage::builder()
+        .leaf_node_capabilities(vc_capabilities(ciphersuite))
+        .leaf_node_extensions(vc_leaf_extensions())
+        .build_vc_batch(
+            ciphersuite,
+            &alice_a_provider,
+            &vc_signer,
+            vc_credential,
+            emulator_a.group_id(),
+            1,
+        )
+        .expect("alice_a build_vc_batch");
+    let (vc_key_package_bundle, kp_info) = batch.key_packages.remove(0);
+    let upload = assemble_vc_key_package_upload(
+        alice_a_provider.storage(),
+        batch.epoch_id,
+        batch.generation,
+        vec![kp_info],
+    )
+    .expect("assemble upload");
+    process_vc_key_package_upload(&alice_b_provider, &upload).expect("alice_b process upload");
+
+    // Bob adds the virtual client to a higher-level group.
+    let (bob_credential, bob_signer) =
+        new_credential(&bob_provider, b"Bob", ciphersuite.signature_algorithm());
+    let bob_group_config = MlsGroupCreateConfig::builder()
+        .wire_format_policy(PURE_PLAINTEXT_WIRE_FORMAT_POLICY)
+        .ciphersuite(ciphersuite)
+        .use_ratchet_tree_extension(true)
+        .build();
+    let mut bob_main = MlsGroup::new(
+        &bob_provider,
+        &bob_signer,
+        &bob_group_config,
+        bob_credential,
+    )
+    .expect("bob create higher-level group");
+    let (_commit, welcome, _group_info) = bob_main
+        .add_members(
+            &bob_provider,
+            &bob_signer,
+            &[vc_key_package_bundle.key_package().clone()],
+        )
+        .expect("bob add virtual client");
+    bob_main
+        .merge_pending_commit(&bob_provider)
+        .expect("bob merge add");
+
+    // alice_b already holds a group with the higher-level group's ID.
+    let (old_credential, old_signer) = new_credential(
+        &alice_b_provider,
+        b"AliceOld",
+        ciphersuite.signature_algorithm(),
+    );
+    let old_group = MlsGroup::builder()
+        .ciphersuite(ciphersuite)
+        .with_group_id(bob_main.group_id().clone())
+        .build(&alice_b_provider, &old_signer, old_credential)
+        .expect("alice_b create old group");
+
+    let staged_welcome = StagedWelcome::build_from_welcome(
+        &alice_b_provider,
+        &vc_join_config(),
+        welcome.into_welcome().expect("welcome present"),
+    )
+    .expect("alice_b process welcome")
+    .with_ratchet_tree(bob_main.export_ratchet_tree().into())
+    .replace_old_group()
+    .build()
+    .expect("alice_b stage welcome");
+
+    // Without the derivation epoch state, joining the virtual client's leaf
+    // fails after staging.
+    alice_b_provider
+        .storage()
+        .values
+        .write()
+        .unwrap()
+        .retain(|key, _| !key.starts_with(b"VcDerivationEpochState"));
+    let result = staged_welcome.into_group(&alice_b_provider);
+    assert!(matches!(
+        result,
+        Err(WelcomeError::VirtualClientsError(
+            VirtualClientsError::MissingDerivationEpochState
+        ))
+    ));
+
+    let stored_group = MlsGroup::load(alice_b_provider.storage(), old_group.group_id())
+        .expect("load old group")
+        .expect("old group still stored");
+    assert_eq!(stored_group.own_leaf_index(), old_group.own_leaf_index());
+}
+
+#[openmls_test]
 fn vc_siblings_joined_via_key_package_welcome_read_each_others_messages() {
     use openmls::components::vc_derivation_info::{
         assemble_vc_key_package_upload, process_vc_key_package_upload,

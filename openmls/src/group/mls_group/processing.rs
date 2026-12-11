@@ -544,8 +544,9 @@ impl MlsGroup {
         // epochs that lost their last reference are released.
         #[cfg(feature = "virtual-clients-draft")]
         if staged_commit.self_removed() {
-            self.drop_vc_derivation_epoch_references(
+            Self::drop_vc_derivation_epoch_references(
                 provider.storage(),
+                self.group_id(),
                 DerivationEpochLog::Delete,
             )
             .await
