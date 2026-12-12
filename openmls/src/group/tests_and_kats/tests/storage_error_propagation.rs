@@ -29,14 +29,13 @@ fn stage_commit_surfaces_storage_error_instead_of_malformed_plaintext() {
     let test_provider = TestProvider {
         storage: &test_storage,
         crypto: provider.crypto(),
-        rand: provider.rand(),
     };
 
     let create_commit_result = group
         .commit_builder()
         .load_psks(provider.storage())
         .unwrap()
-        .build(provider.rand(), provider.crypto(), &signer, |_| true)
+        .build(provider.crypto(), &signer, |_| true)
         .unwrap();
 
     let err = create_commit_result
@@ -75,7 +74,6 @@ fn propose_add_member_surfaces_storage_error_instead_of_malformed_plaintext() {
     let test_provider = TestProvider {
         storage: &test_storage,
         crypto: provider.crypto(),
-        rand: provider.rand(),
     };
 
     let err = group
@@ -115,7 +113,6 @@ fn create_message_surfaces_storage_error_instead_of_malformed_plaintext() {
     let test_provider = TestProvider {
         storage: &test_storage,
         crypto: provider.crypto(),
-        rand: provider.rand(),
     };
 
     let err = group

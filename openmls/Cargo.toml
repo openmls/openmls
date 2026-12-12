@@ -160,7 +160,7 @@ criterion = { version = "^0.8", default-features = false, features = [
 ] }
 hex = { version = "0.4", features = ["serde"] }
 openmls_traits = { workspace = true, features = ["test-utils"] }
-pretty_env_logger = "0.5"
+pretty_env_logger = "0.6"
 clap = { version = "4", features = ["derive"] }
 base64 = "0.23.1"
 flate2 = "1.0"

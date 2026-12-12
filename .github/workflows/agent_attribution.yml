@@ -1,0 +1,46 @@
+on:
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+name: Agent attribution check
+jobs:
+  agent-attribution:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      # Agents are not authors (see CONTRIBUTING.md). This rejects commits that
+      # credit an agent in a Co-authored-by trailer, carry an Assisted-by
+      # trailer, or have an agent as their author. A squash merge would turn
+      # agent-authored commits into Co-authored-by trailers on main.
+      - name: Reject commits that credit agents
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          agents='@anthropic\.com|@openai\.com|@cursor\.com|@aider\.chat|claude\[bot\]|copilot|codex|chatgpt|gemini|cursor ?agent|aider|devin-ai-integration|google-labs-jules'
+          failed=0
+          for commit in $(git rev-list "$BASE..$HEAD"); do
+            author=$(git show -s --format='%an <%ae>' "$commit")
+            if grep -qiE "$agents" <<< "$author"; then
+              echo "::error::Commit $commit is authored by an agent: $author"
+              failed=1
+            fi
+            while IFS= read -r line; do
+              echo "::error::Commit $commit credits an agent: $line"
+              failed=1
+            done < <(git show -s --format=%B "$commit" \
+              | grep -iE "^[[:space:]]*(co-authored-by[[:space:]]*:.*($agents)|assisted-by[[:space:]]*:)" || true)
+          done
+          if [ "$failed" -ne 0 ]; then
+            echo "Agents are not authors. Remove these trailers and disclose LLM code generation in the PR description instead."
+            exit 1
+          fi

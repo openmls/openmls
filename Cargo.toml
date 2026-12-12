@@ -27,8 +27,6 @@ thiserror = { version = "^2.0" }
 # 0.2.11 is the first version that rewrites `-> impl Future` returns in sync mode.
 maybe-async = "0.2.11"
 
-openmls = { version = "0.10.0-rc.1", path = "openmls" }
-
 openmls_traits = { version = "0.7.0-rc.1", path = "traits" }
 openmls_test = { version = "0.4.0-rc.1", path = "openmls_test" }
 openmls_basic_credential = { version = "0.7.0-rc.1", path = "basic_credential" }

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- Added support for the ciphersuite `MLS_256_DHKEMP384_AES256GCM_SHA384_P384` (0x0007).
+
+### Changed
+
+- [#2328](https://github.com/openmls/openmls/pull/2328): `RustCrypto` no longer implements `OpenMlsRand`, which has been removed.
+  - `random_array` and `random_vec` now implement `OpenMlsCrypto` instead of `OpenMlsRand` for `RustCrypto`.
+
 ## 0.7.0 (2026-11-23)
 
 ### Changed
