@@ -155,6 +155,9 @@ impl MlsGroupBuilder {
     ) -> Result<MlsGroup, NewGroupError<Provider::StorageError>> {
         let mls_group_create_config = mls_group_create_config_option
             .unwrap_or_else(|| self.mls_group_create_config_builder.build());
+        // Nothing is stored under a group ID generated here, so there's no
+        // old group state to delete.
+        let random_group_id = self.group_id.is_none();
         let group_id = self
             .group_id
             .unwrap_or_else(|| GroupId::random(provider.rand()));
@@ -179,6 +182,7 @@ impl MlsGroupBuilder {
                 credential_with_key,
                 mls_group_create_config,
                 group_id,
+                random_group_id,
                 self.replace_old_group,
                 epoch_id,
             )
@@ -286,14 +290,16 @@ impl MlsGroupBuilder {
         let resumption_psk = group_epoch_secrets.resumption_psk();
         resumption_psk_store.add(public_group.group_context().epoch(), resumption_psk.clone());
 
-        MlsGroup::delete_replaced_group(
-            provider.storage(),
-            public_group.group_id(),
-            #[cfg(feature = "virtual-clients-draft")]
-            mls_group_create_config.emulation_group,
-        )
-        .await
-        .map_err(NewGroupError::StorageError)?;
+        if !random_group_id {
+            MlsGroup::delete_replaced_group(
+                provider.storage(),
+                public_group.group_id(),
+                #[cfg(feature = "virtual-clients-draft")]
+                mls_group_create_config.emulation_group,
+            )
+            .await
+            .map_err(NewGroupError::StorageError)?;
+        }
 
         #[cfg(feature = "extensions-draft")]
         #[cfg_attr(not(feature = "virtual-clients-draft"), allow(unused_mut))]
@@ -344,9 +350,11 @@ impl MlsGroupBuilder {
             .store_epoch_keypairs(provider.storage(), &[leaf_keypair])
             .await
             .map_err(NewGroupError::StorageError)?;
-        MlsGroup::delete_unreferenced_vc_derivation_epochs(provider.storage())
-            .await
-            .map_err(NewGroupError::StorageError)?;
+        if !random_group_id {
+            MlsGroup::delete_unreferenced_vc_derivation_epochs(provider.storage())
+                .await
+                .map_err(NewGroupError::StorageError)?;
+        }
 
         Ok(mls_group)
     }
@@ -740,6 +748,7 @@ async fn build_vc_internal<Provider: OpenMlsProvider>(
     credential_with_key: CredentialWithKey,
     mls_group_create_config: MlsGroupCreateConfig,
     group_id: GroupId,
+    random_group_id: bool,
     replace_old_group: bool,
     epoch_id: crate::components::vc_derivation_info::EpochId,
 ) -> Result<MlsGroup, NewGroupError<Provider::StorageError>> {
@@ -917,9 +926,11 @@ async fn build_vc_internal<Provider: OpenMlsProvider>(
         emulation_group: false,
     };
 
-    MlsGroup::delete_replaced_group(provider.storage(), &group_id, mls_group.emulation_group)
-        .await
-        .map_err(NewGroupError::StorageError)?;
+    if !random_group_id {
+        MlsGroup::delete_replaced_group(provider.storage(), &group_id, mls_group.emulation_group)
+            .await
+            .map_err(NewGroupError::StorageError)?;
+    }
 
     // Bind epoch 0 of the new group to the derivation epoch so later VC
     // operations in this group resolve the right derivation epoch state.
@@ -945,9 +956,11 @@ async fn build_vc_internal<Provider: OpenMlsProvider>(
         .store_epoch_keypairs(provider.storage(), &[leaf_keypair])
         .await
         .map_err(NewGroupError::StorageError)?;
-    MlsGroup::delete_unreferenced_vc_derivation_epochs(provider.storage())
-        .await
-        .map_err(NewGroupError::StorageError)?;
+    if !random_group_id {
+        MlsGroup::delete_unreferenced_vc_derivation_epochs(provider.storage())
+            .await
+            .map_err(NewGroupError::StorageError)?;
+    }
 
     Ok(mls_group)
 }
