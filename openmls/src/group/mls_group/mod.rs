@@ -1437,7 +1437,7 @@ impl MlsGroup {
         let own_leaf_nodes = match storage.own_leaf_nodes(group_id).await {
             Ok(own_leaf_nodes) => own_leaf_nodes,
             Err(e) => {
-                log::warn!("Can't load the own leaf nodes of a replaced group, so their key pairs stay in storage: {e:?}");
+                log::warn!("Can't load the own leaf nodes of replaced group {group_id:?}, so their key pairs stay in storage: {e:?}");
                 Vec::new()
             }
         };
