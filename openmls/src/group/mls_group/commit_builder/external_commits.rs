@@ -546,9 +546,14 @@ impl CommitBuilder<'_, super::Complete, MlsGroup> {
             group.mls_group_config.wire_format_policy = wire_format_policy;
         }
 
-        MlsGroup::delete_replaced_group(provider.storage(), group.group_id())
-            .await
-            .map_err(ExternalCommitBuilderFinalizeError::StorageError)?;
+        MlsGroup::delete_replaced_group(
+            provider.storage(),
+            group.group_id(),
+            #[cfg(feature = "virtual-clients-draft")]
+            group.emulation_group,
+        )
+        .await
+        .map_err(ExternalCommitBuilderFinalizeError::StorageError)?;
 
         // Store the group in storage.
         group
@@ -563,6 +568,9 @@ impl CommitBuilder<'_, super::Complete, MlsGroup> {
         )));
 
         group.merge_pending_commit(provider).await?;
+        MlsGroup::delete_unreferenced_vc_derivation_epochs(provider.storage())
+            .await
+            .map_err(ExternalCommitBuilderFinalizeError::StorageError)?;
 
         let bundle = super::CommitMessageBundle {
             version: group.version(),

@@ -286,9 +286,14 @@ impl MlsGroupBuilder {
         let resumption_psk = group_epoch_secrets.resumption_psk();
         resumption_psk_store.add(public_group.group_context().epoch(), resumption_psk.clone());
 
-        MlsGroup::delete_replaced_group(provider.storage(), public_group.group_id())
-            .await
-            .map_err(NewGroupError::StorageError)?;
+        MlsGroup::delete_replaced_group(
+            provider.storage(),
+            public_group.group_id(),
+            #[cfg(feature = "virtual-clients-draft")]
+            mls_group_create_config.emulation_group,
+        )
+        .await
+        .map_err(NewGroupError::StorageError)?;
 
         #[cfg(feature = "extensions-draft")]
         #[cfg_attr(not(feature = "virtual-clients-draft"), allow(unused_mut))]
@@ -337,6 +342,9 @@ impl MlsGroupBuilder {
             .map_err(NewGroupError::StorageError)?;
         mls_group
             .store_epoch_keypairs(provider.storage(), &[leaf_keypair])
+            .await
+            .map_err(NewGroupError::StorageError)?;
+        MlsGroup::delete_unreferenced_vc_derivation_epochs(provider.storage())
             .await
             .map_err(NewGroupError::StorageError)?;
 
@@ -909,7 +917,7 @@ async fn build_vc_internal<Provider: OpenMlsProvider>(
         emulation_group: false,
     };
 
-    MlsGroup::delete_replaced_group(provider.storage(), &group_id)
+    MlsGroup::delete_replaced_group(provider.storage(), &group_id, mls_group.emulation_group)
         .await
         .map_err(NewGroupError::StorageError)?;
 
@@ -935,6 +943,9 @@ async fn build_vc_internal<Provider: OpenMlsProvider>(
         .map_err(NewGroupError::StorageError)?;
     mls_group
         .store_epoch_keypairs(provider.storage(), &[leaf_keypair])
+        .await
+        .map_err(NewGroupError::StorageError)?;
+    MlsGroup::delete_unreferenced_vc_derivation_epochs(provider.storage())
         .await
         .map_err(NewGroupError::StorageError)?;
 

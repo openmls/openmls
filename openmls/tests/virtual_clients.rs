@@ -3317,6 +3317,141 @@ fn vc_batch_key_packages_join_in_any_order() {
 }
 
 #[openmls_test]
+fn vc_rejoin_at_creation_keeps_the_derivation_epoch_it_binds_to() {
+    let alice_a_provider = Provider::default();
+    let alice_b_provider = Provider::default();
+
+    let (emulator_a, _emulator_a_signer, mut emulator_b, emulator_b_signer) =
+        sibling_emulation_group(ciphersuite, &alice_a_provider, &alice_b_provider);
+    let epoch_id = newest_epoch(&emulator_a, &alice_a_provider);
+    let (vc_signer, vc_credential) =
+        shared_vc_identity(ciphersuite, &alice_a_provider, &alice_b_provider);
+    let group_id = openmls::group::GroupId::from_slice(b"VcRejoinAtCreation");
+
+    let create = |replace_old_group: bool| {
+        let mut builder = MlsGroup::builder()
+            .with_group_id(group_id.clone())
+            .with_wire_format_policy(PURE_PLAINTEXT_WIRE_FORMAT_POLICY)
+            .ciphersuite(ciphersuite)
+            .use_ratchet_tree_extension(true)
+            .with_capabilities(vc_capabilities(ciphersuite))
+            .with_leaf_node_extensions(vc_leaf_extensions())
+            .expect("attach leaf-node extensions")
+            .vc_emulation(emulator_a.group_id());
+        if replace_old_group {
+            builder = builder.replace_old_group();
+        }
+        builder
+            .build(&alice_a_provider, &vc_signer, vc_credential.clone())
+            .expect("alice_a create vc group")
+    };
+
+    let first_group = create(false);
+    let group_info =
+        export_verifiable_group_info(&first_group, &alice_a_provider, &vc_signer, true);
+    MlsGroup::vc_join_at_creation(
+        &alice_b_provider,
+        &vc_join_config(),
+        group_info,
+        None,
+        epoch_id.clone(),
+    )
+    .expect("alice_b first join");
+
+    // alice_b's emulation group registers more derivation epochs than its log
+    // keeps, so only the joined group's binding still references `epoch_id`.
+    // alice_a hasn't processed these commits.
+    for _ in 0..5 {
+        send_emulation_commit(&mut emulator_b, &alice_b_provider, &emulator_b_signer, true);
+    }
+    assert_ne!(newest_epoch(&emulator_b, &alice_b_provider), epoch_id);
+    assert!(epoch_state_exists(&alice_b_provider, &epoch_id));
+
+    // alice_a creates the group again under `epoch_id`, and alice_b joins it,
+    // replacing her first group.
+    let second_group = create(true);
+    let group_info =
+        export_verifiable_group_info(&second_group, &alice_a_provider, &vc_signer, true);
+    let mut alice_b_group = MlsGroup::vc_join_at_creation(
+        &alice_b_provider,
+        &vc_join_config(),
+        group_info,
+        None,
+        epoch_id.clone(),
+    )
+    .expect("alice_b second join");
+
+    assert!(epoch_state_exists(&alice_b_provider, &epoch_id));
+    alice_b_group
+        .create_message(&alice_b_provider, &vc_signer, b"hello")
+        .expect("alice_b send after rejoining");
+}
+
+#[openmls_test]
+fn vc_key_package_welcome_failing_in_into_group_keeps_the_replaced_group() {
+    use openmls::{components::vc_derivation_info::VirtualClientsError, group::WelcomeError};
+
+    let alice_a_provider = Provider::default();
+    let alice_b_provider = Provider::default();
+    let bob_provider = Provider::default();
+    let RetainedMaterialWelcome {
+        key_package_ref,
+        welcome,
+        ratchet_tree,
+        ..
+    } = retained_material_welcome(
+        ciphersuite,
+        &alice_a_provider,
+        &alice_b_provider,
+        &bob_provider,
+        false,
+    );
+
+    let staged_welcome =
+        StagedWelcome::build_from_welcome(&alice_b_provider, &vc_join_config(), welcome)
+            .expect("alice_b process welcome")
+            .with_ratchet_tree(ratchet_tree.into())
+            .replace_old_group()
+            .build()
+            .expect("alice_b stage welcome");
+
+    // alice_b already holds a group with the higher-level group's ID.
+    let (old_credential, old_signer) = new_credential(
+        &alice_b_provider,
+        b"AliceOld",
+        ciphersuite.signature_algorithm(),
+    );
+    let old_group = MlsGroup::builder()
+        .ciphersuite(ciphersuite)
+        .with_group_id(staged_welcome.group_context().group_id().clone())
+        .build(&alice_b_provider, &old_signer, old_credential)
+        .expect("alice_b create old group");
+
+    // Without the derivation epoch state, joining the virtual client's leaf
+    // fails after staging.
+    alice_b_provider
+        .storage()
+        .delete_retained_key_package_material(&key_package_ref)
+        .expect("delete retained material");
+    alice_b_provider
+        .storage()
+        .delete_unreferenced_vc_derivation_epoch_states::<EpochId>()
+        .expect("sweep the unreferenced epoch");
+    let result = staged_welcome.into_group(&alice_b_provider);
+    assert!(matches!(
+        result,
+        Err(WelcomeError::VirtualClientsError(
+            VirtualClientsError::MissingDerivationEpochState
+        ))
+    ));
+
+    let stored_group = MlsGroup::load(alice_b_provider.storage(), old_group.group_id())
+        .expect("load old group")
+        .expect("old group still stored");
+    assert_eq!(stored_group.own_leaf_index(), old_group.own_leaf_index());
+}
+
+#[openmls_test]
 fn vc_siblings_joined_via_key_package_welcome_read_each_others_messages() {
     use openmls::components::vc_derivation_info::{
         assemble_vc_key_package_upload, process_vc_key_package_upload,
