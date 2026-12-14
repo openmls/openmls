@@ -1,7 +1,9 @@
 use std::{cell::RefCell, collections::HashMap, slice::from_ref};
 
 use mls_group::{
-    tests_and_kats::utils::{flip_last_byte, setup_alice_bob, setup_alice_bob_group, setup_client},
+    tests_and_kats::utils::{
+        flip_last_byte, setup_alice_bob, setup_alice_bob_group, setup_alice_group, setup_client,
+    },
     EncryptionKeyPair, GroupEpochSecrets, MessageSecretsStore,
 };
 use openmls_basic_credential::SignatureKeyPair;
@@ -4681,6 +4683,131 @@ fn epoch_keys_deleted_when_merging_self_removal() {
         0,
         "epoch key pairs survive merging our own removal"
     );
+
+    // The rest of the group's private state is deleted as well, so the group
+    // can't be loaded anymore.
+    let storage = alice_provider.storage();
+    let group_epoch_secrets: Option<GroupEpochSecrets> =
+        storage.group_epoch_secrets(&alice_group_id).unwrap();
+    assert!(group_epoch_secrets.is_none());
+    let message_secrets: Option<MessageSecretsStore> =
+        storage.message_secrets(&alice_group_id).unwrap();
+    assert!(message_secrets.is_none());
+    let resumption_psk_store: Option<crate::schedule::psk::store::ResumptionPskStore> =
+        storage.resumption_psk_store(&alice_group_id).unwrap();
+    assert!(resumption_psk_store.is_none());
+    assert!(MlsGroup::load(storage, &alice_group_id).unwrap().is_none());
+}
+
+/// Merging a reinit commit deletes the private state that the suspended group
+/// doesn't need anymore, but the group can still be loaded to export the
+/// reinit info.
+#[openmls_test]
+fn reinit_deletes_epoch_key_pairs() {
+    let provider = &Provider::default();
+    let (mut group, _credential, signer, _pk) = setup_alice_group(ciphersuite, provider);
+    let group_id = group.group_id().clone();
+    let own_leaf = group.own_leaf_index();
+    assert!(epoch_key_pair_records(provider, &group_id, own_leaf) > 0);
+
+    let reinit_proposal = ReInitProposal::new(
+        GroupId::from_slice(b"successor group id"),
+        crate::versions::ProtocolVersion::Mls10,
+        ciphersuite,
+        Extensions::empty(),
+    );
+    group
+        .commit_builder()
+        .add_proposal(Proposal::re_init(reinit_proposal.clone()))
+        .load_psks(provider.storage())
+        .unwrap()
+        .build(provider.crypto(), &signer, |_| true)
+        .unwrap()
+        .stage_commit(provider)
+        .unwrap();
+    group.merge_pending_commit(provider).unwrap();
+    assert!(!group.is_active());
+
+    assert_eq!(
+        epoch_key_pair_records(provider, &group_id, own_leaf),
+        0,
+        "epoch key pairs survive merging a reinit commit"
+    );
+    #[cfg(feature = "extensions-draft")]
+    {
+        use openmls_traits::storage::StorageProvider as _;
+        let application_export_tree: Option<
+            crate::schedule::application_export_tree::ApplicationExportTree,
+        > = provider
+            .storage()
+            .application_export_tree(&group_id)
+            .unwrap();
+        assert!(application_export_tree.is_none());
+    }
+
+    let loaded = MlsGroup::load(provider.storage(), &group_id)
+        .unwrap()
+        .expect("the suspended group can't be loaded");
+    assert!(loaded.reinit_info(reinit_proposal).is_some());
+}
+
+/// If storing our own update leaf node fails, the update's encryption key
+/// pair must not stay in storage.
+#[test]
+fn failed_self_update_proposal_leaves_no_key_pair() {
+    use openmls_traits::{types::Ciphersuite, OpenMlsProvider as _};
+    let ciphersuite = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
+    let provider = &openmls_rust_crypto::OpenMlsRustCrypto::default();
+    let (mut group, _credential, signer, _pk) = setup_alice_group(ciphersuite, provider);
+    let stored_before = provider.storage().values.read().unwrap().clone();
+
+    let failing_storage = TestStorageProvider {
+        delegate: provider.storage(),
+        errors: RefCell::new(HashMap::from([(
+            "append_own_leaf_node",
+            vec![TestStorageError::Injected("append own leaf node")],
+        )])),
+    };
+    let failing_provider = TestProvider {
+        storage: &failing_storage,
+        crypto: provider.crypto(),
+    };
+    group
+        .propose_self_update(&failing_provider, &signer, LeafNodeParameters::default())
+        .expect_err("injected storage error should surface");
+
+    assert!(
+        *provider.storage().values.read().unwrap() == stored_before,
+        "a failed self-update proposal changed storage"
+    );
+}
+
+/// Removing our own pending update proposal deletes its leaf node and
+/// encryption key pair.
+#[openmls_test]
+fn remove_own_update_proposal_deletes_key_pair() {
+    let provider = &Provider::default();
+    let (mut group, _credential, signer, _pk) = setup_alice_group(ciphersuite, provider);
+
+    let (_, removed_ref) = group
+        .propose_self_update(provider, &signer, LeafNodeParameters::default())
+        .unwrap();
+    let removed_key = last_proposed_update_key(&group);
+    let (_, _kept_ref) = group
+        .propose_self_update(provider, &signer, LeafNodeParameters::default())
+        .unwrap();
+    let kept_key = last_proposed_update_key(&group);
+
+    group
+        .remove_pending_proposal(provider.storage(), &removed_ref)
+        .unwrap();
+
+    assert!(EncryptionKeyPair::read(provider, &removed_key).is_none());
+    assert!(EncryptionKeyPair::read(provider, &kept_key).is_some());
+    let stored_leaf_nodes: Vec<LeafNode> =
+        provider.storage().own_leaf_nodes(group.group_id()).unwrap();
+    assert_eq!(stored_leaf_nodes.len(), 1);
+    assert_eq!(stored_leaf_nodes[0].encryption_key(), &kept_key);
 }
 
 /// If deleting the previous epoch's key pairs fails during a merge, a later

@@ -602,8 +602,22 @@ impl MlsGroup {
             }
         }
 
+        let self_removed = staged_commit.self_removed();
+
         // Merge staged commit
         self.merge_commit(provider, staged_commit).await?;
+
+        // We can't use any of the group's private state anymore, so delete
+        // all of it.
+        // TODO: Make the group epoch secrets and message secrets optional, so
+        // that a group we were removed from can still be loaded without them.
+        // Until then, `MlsGroup::load` returns `None` for such a group.
+        if self_removed {
+            return self
+                .delete(provider.storage())
+                .await
+                .map_err(MergeCommitError::StorageError);
+        }
 
         // Extract and store the resumption psk for the current epoch
         let resumption_psk = self.group_epoch_secrets().resumption_psk();
@@ -641,6 +655,26 @@ impl MlsGroup {
                 .write_group_state(self.group_id(), &self.group_state)
                 .await
                 .map_err(MergeCommitError::StorageError)?;
+
+            // The suspended group can't be used anymore, so delete the private
+            // state that the reinit doesn't need.
+            // TODO: The group epoch secrets and message secrets stay in storage
+            // because `MlsGroup::load` and `MlsGroup::reinit_info` need them.
+            // Make them optional and delete them too.
+            provider
+                .storage()
+                .delete_all_encryption_epoch_key_pairs(self.group_id())
+                .await
+                .map_err(MergeCommitError::StorageError)?;
+            #[cfg(feature = "extensions-draft")]
+            {
+                provider
+                    .storage()
+                    .delete_application_export_tree::<_, ApplicationExportTree>(self.group_id())
+                    .await
+                    .map_err(MergeCommitError::StorageError)?;
+                self.application_export_tree = None;
+            }
         }
 
         Ok(())
