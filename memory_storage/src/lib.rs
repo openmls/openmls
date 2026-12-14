@@ -881,7 +881,7 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         &self,
         group_id: &GroupId,
     ) -> Result<(), Self::Error> {
-        // A serialized group ID is a complete JSON value, so it is never a
+        // OpenMLS's `GroupId` serializes to a JSON object, which is never a
         // prefix of another group's serialized ID.
         let mut prefix = EPOCH_KEY_PAIRS_LABEL.to_vec();
         prefix.extend_from_slice(&serde_json::to_vec(group_id)?);
