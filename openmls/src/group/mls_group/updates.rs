@@ -126,7 +126,7 @@ impl MlsGroup {
             .clone();
         let constraints = self.public_group().leaf_node_constraints();
 
-        if let Some(new_signer) = new_signer {
+        let encryption_key_pair = if let Some(new_signer) = new_signer {
             if self.ciphersuite().signature_algorithm() != new_signer.signer.signature_scheme() {
                 return Err(ProposeSelfUpdateError::InvalidSignerCiphersuite);
             }
@@ -152,7 +152,7 @@ impl MlsGroup {
                     leaf_node_parameters,
                     &constraints,
                 )
-                .await?;
+                .await?
         } else {
             own_leaf
                 .update(
@@ -164,19 +164,33 @@ impl MlsGroup {
                     leaf_node_parameters,
                     &constraints,
                 )
-                .await?;
-        }
+                .await?
+        };
 
         let aad = self.outgoing_authenticated_data()?;
         let framing_parameters = FramingParameters::new(&aad, self.outgoing_wire_format());
         let update_proposal =
             self.create_update_proposal(framing_parameters, own_leaf.clone(), old_signer)?;
 
-        provider
+        // Store the key pair only now, so that a failure above doesn't leave
+        // it in storage.
+        encryption_key_pair
+            .write(provider.storage())
+            .await
+            .map_err(ProposeSelfUpdateError::StorageError)?;
+        if let Err(e) = provider
             .storage()
             .append_own_leaf_node(self.group_id(), &own_leaf)
             .await
-            .map_err(ProposeSelfUpdateError::StorageError)?;
+        {
+            // Without its leaf node, nothing could find the key pair later.
+            provider
+                .storage()
+                .delete_encryption_key_pair(encryption_key_pair.public_key())
+                .await
+                .map_err(ProposeSelfUpdateError::StorageError)?;
+            return Err(ProposeSelfUpdateError::StorageError(e));
+        }
         self.own_leaf_nodes.push(own_leaf);
 
         Ok(update_proposal)

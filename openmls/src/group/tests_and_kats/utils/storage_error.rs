@@ -738,6 +738,19 @@ where
         )
     }
 
+    fn delete_all_encryption_epoch_key_pairs<
+        GroupId: openmls_traits::storage::traits::GroupId<CURRENT_VERSION>,
+    >(
+        &self,
+        group_id: &GroupId,
+    ) -> Result<(), Self::Error> {
+        self.try_error("delete_all_encryption_epoch_key_pairs")?;
+        self.wrap_result(
+            self.delegate
+                .delete_all_encryption_epoch_key_pairs(group_id),
+        )
+    }
+
     fn delete_key_package<
         KeyPackageRef: openmls_traits::storage::traits::HashReference<CURRENT_VERSION>,
     >(
