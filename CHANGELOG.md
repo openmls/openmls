@@ -7,19 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
-### Changed
-
-- [#2366](https://github.com/openmls/openmls/pull/2366): **Breaking:** Storage providers have to implement the new `StorageProvider::delete_all_encryption_epoch_key_pairs` method, which deletes a group's encryption key pairs of all epochs.
-
-### Fixed
-
-- [#2358](https://github.com/openmls/openmls/pull/2358): Private encryption keys of our own update leaf nodes no longer stay in storage. Merging a commit now deletes the key pairs of all update leaf nodes we created. `MlsGroup::delete` now deletes these key pairs as well. `MlsGroup::clear_pending_proposals` now also discards our pending self-updates and deletes their leaf nodes and key pairs.
-- [#2365](https://github.com/openmls/openmls/pull/2365): Private encryption keys of past epochs no longer stay in storage after we're removed from a group. `MlsGroup::delete` now also deletes the previous epoch's key pairs, which a merge leaves behind if deleting them fails in the storage provider.
-- [#2366](https://github.com/openmls/openmls/pull/2366): Replacing a group overwrote most of the old group's stored state but left behind its private encryption keys of all epochs, its own update leaf nodes and their keys, and its queued proposals. The new group loaded those leaf nodes and proposals as its own. Replacing a group now deletes the old group's state. This covers joining through an external commit, joining through a Welcome or creating a group with `replace_old_group`, and the `virtual-clients-draft` join and creation paths. Joining or creating a group also deletes encryption key pairs that an earlier group with the same ID left in storage. `MlsGroup::delete` now deletes the group's encryption key pairs of all epochs, not just the current one.
-- [#2366](https://github.com/openmls/openmls/pull/2366): If creating a self-update proposal failed after the new encryption key pair was generated, the key pair stayed in storage with nothing referring to it. It's now only stored when the proposal is created, and deleted if storing the leaf node fails. `MlsGroup::remove_pending_proposal` now also deletes the leaf node and encryption key pair of our own update proposal.
-
-**Note:** These fixes don't remove key pairs that earlier versions already left in storage. Applications should clean up storage: for a group we were removed from, `MlsGroup::delete` now deletes the key pairs of all past epochs. The key pairs of update proposals that earlier versions dropped are no longer referenced by any group and have to be removed from the storage provider directly. The same applies to the key pairs of update leaf nodes, and of past epochs, of groups that were deleted with `MlsGroup::delete` in earlier versions.
-
 ## 0.10.0 (2026-11-23)
 
 ### Added
@@ -57,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [#2257](https://github.com/openmls/openmls/pull/2257): `LeafNodeLifetimePolicy` has the new variant `VerifyAt`, so an exhaustive `match` on it needs another arm.
 - [#2339](https://github.com/openmls/openmls/pull/2339): With `draft-ietf-mls-pq-ciphersuites`, the ML-DSA operations of `RustCrypto` run in functions of their own. `signature_key_gen`, `sign` and `verify_signature` with another signature scheme no longer reserve the stack of the ML-DSA keys, up to about 130 KiB per call.
 - [#1913](https://github.com/openmls/openmls/pull/1913), [#2231](https://github.com/openmls/openmls/pull/2231): A PreSharedKey proposal with a `Branch` or `Reinit` resumption PSK is now rejected with `PskError::NotAllowed` instead of `PskError::UsageMismatch`.
+- [#2366](https://github.com/openmls/openmls/pull/2366): **Breaking:** Storage providers have to implement the new `StorageProvider::delete_all_encryption_epoch_key_pairs` method, which deletes a group's encryption key pairs of all epochs.
 
 ### Removed
 
@@ -83,6 +71,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [#2242](https://github.com/openmls/openmls/pull/2242): `CommitBuilder::load_psk` now checks that resumption PSKs of usage `Application` reference the correct group ID, and returns `CreateCommitError::PskError(PskError::DifferentGroupId)`. In earlier versions it would return `CreateCommitError::PskError(PskError::KeyNotFound)`
 - [#2207](https://github.com/openmls/openmls/pull/2207): Creating and staging a commit now checks that no other member uses the signature key of the committer's new leaf. Previously an external commit or an update could take over another member's signature key.
 - [#2207](https://github.com/openmls/openmls/pull/2207): A commit with a SelfRemove proposal and a later Update or Remove proposal for the same member no longer panics in debug builds.
+- [#2358](https://github.com/openmls/openmls/pull/2358): Private encryption keys of our own update leaf nodes no longer stay in storage. Merging a commit now deletes the key pairs of all update leaf nodes we created. `MlsGroup::delete` now deletes these key pairs as well. `MlsGroup::clear_pending_proposals` now also discards our pending self-updates and deletes their leaf nodes and key pairs.
+- [#2365](https://github.com/openmls/openmls/pull/2365): Private encryption keys of past epochs no longer stay in storage after we're removed from a group. `MlsGroup::delete` now also deletes the previous epoch's key pairs, which a merge leaves behind if deleting them fails in the storage provider.
+- [#2366](https://github.com/openmls/openmls/pull/2366): Replacing a group overwrote most of the old group's stored state but left behind its private encryption keys of all epochs, its own update leaf nodes and their keys, and its queued proposals. The new group loaded those leaf nodes and proposals as its own. Replacing a group now deletes the old group's state. This covers joining through an external commit, joining through a Welcome, or creating a group with `replace_old_group`. Joining or creating a group also deletes encryption key pairs that an earlier group with the same ID left in storage. `MlsGroup::delete` now deletes the group's encryption key pairs of all epochs, not just the current one.
+- [#2366](https://github.com/openmls/openmls/pull/2366): If creating a self-update proposal failed after the new encryption key pair was generated, the key pair stayed in storage with nothing referring to it. It's now only stored when the proposal is created, and deleted if storing the leaf node fails. `MlsGroup::remove_pending_proposal` now also deletes the leaf node and encryption key pair of our own update proposal.
+
+**Note:** The fixes in #2358, #2365 and #2366 don't remove key pairs that earlier versions already left in storage. Applications should clean up storage: for a group we were removed from, `MlsGroup::delete` now deletes the key pairs of all past epochs. The key pairs of update proposals that earlier versions dropped are no longer referenced by any group and have to be removed from the storage provider directly. The same applies to the key pairs of update leaf nodes, and of past epochs, of groups that were deleted with `MlsGroup::delete` in earlier versions.
 
 ## 0.9.0 (2026-08-25)
 

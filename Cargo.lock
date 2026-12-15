@@ -721,9 +721,9 @@ dependencies = [
 
 [[package]]
 name = "ecdsa"
-version = "0.17.0"
+version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c0681a4fc24c767085329728d8dfba959af91228aa4610cca4f8ce317ba46ae0"
+checksum = "b31635845eb6b8be1cc614f7362b617641f5cac177e88da15cc759461c832d53"
 dependencies = [
  "der",
  "digest",
@@ -766,9 +766,9 @@ checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
 name = "elliptic-curve"
-version = "0.14.1"
+version = "0.14.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9d65aa39b3a5c1c9c1b745c9a019234bb7a21b77abcb4f4d266d706e2d577d65"
+checksum = "900f37e7e18d74a2347389af6cd69e3a30d5cc9e697f40004865679aa75e9c7c"
 dependencies = [
  "base16ct",
  "crypto-bigint",
@@ -2220,7 +2220,7 @@ checksum = "d6790f58c7ff633d8771f42965289203411a5e5c68388703c06e14f24770b41e"
 
 [[package]]
 name = "openmls"
-version = "0.10.0-rc.2"
+version = "0.10.0-rc.3"
 dependencies = [
  "base64 0.23.1",
  "clap",
@@ -2277,7 +2277,7 @@ dependencies = [
 
 [[package]]
 name = "openmls_basic_credential"
-version = "0.7.0-rc.2"
+version = "0.7.0-rc.3"
 dependencies = [
  "ed25519-dalek",
  "getrandom",
@@ -2296,7 +2296,7 @@ dependencies = [
 
 [[package]]
 name = "openmls_libcrux_crypto"
-version = "0.5.0-rc.2"
+version = "0.5.0-rc.3"
 dependencies = [
  "aes",
  "fpe",
@@ -2322,7 +2322,7 @@ dependencies = [
 
 [[package]]
 name = "openmls_memory_storage"
-version = "0.7.0-rc.2"
+version = "0.7.0-rc.3"
 dependencies = [
  "base64 0.23.1",
  "hex",
@@ -2336,7 +2336,7 @@ dependencies = [
 
 [[package]]
 name = "openmls_rust_crypto"
-version = "0.7.0-rc.2"
+version = "0.7.0-rc.3"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -2363,7 +2363,7 @@ dependencies = [
 
 [[package]]
 name = "openmls_serialization_helpers"
-version = "0.1.1-rc.2"
+version = "0.1.1-rc.3"
 dependencies = [
  "ciborium",
  "postcard",
@@ -2377,7 +2377,7 @@ dependencies = [
 
 [[package]]
 name = "openmls_sqlite_storage"
-version = "0.4.0-rc.2"
+version = "0.4.0-rc.3"
 dependencies = [
  "openmls_traits",
  "refinery",
@@ -2388,7 +2388,7 @@ dependencies = [
 
 [[package]]
 name = "openmls_test"
-version = "0.4.0-rc.2"
+version = "0.4.0-rc.3"
 dependencies = [
  "openmls_libcrux_crypto",
  "openmls_rust_crypto",
@@ -2400,7 +2400,7 @@ dependencies = [
 
 [[package]]
 name = "openmls_traits"
-version = "0.7.0-rc.2"
+version = "0.7.0-rc.3"
 dependencies = [
  "maybe-async",
  "serde",
@@ -3001,9 +3001,9 @@ checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
 
 [[package]]
 name = "serde"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
+checksum = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
 dependencies = [
  "serde_core",
  "serde_derive",
@@ -3021,18 +3021,18 @@ dependencies = [
 
 [[package]]
 name = "serde_core"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48"
+checksum = "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28"
 dependencies = [
  "serde_derive",
 ]
 
 [[package]]
 name = "serde_derive"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348"
+checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
 dependencies = [
  "proc-macro2",
  "quote",
