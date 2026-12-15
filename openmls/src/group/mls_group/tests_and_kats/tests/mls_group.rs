@@ -1,7 +1,9 @@
-use std::slice::from_ref;
+use std::{cell::RefCell, collections::HashMap, slice::from_ref};
 
 use mls_group::{
-    tests_and_kats::utils::{flip_last_byte, setup_alice_bob, setup_alice_bob_group, setup_client},
+    tests_and_kats::utils::{
+        flip_last_byte, setup_alice_bob, setup_alice_bob_group, setup_alice_group, setup_client,
+    },
     EncryptionKeyPair, GroupEpochSecrets, MessageSecretsStore,
 };
 use openmls_basic_credential::SignatureKeyPair;
@@ -14,7 +16,13 @@ use crate::{
     binary_tree::LeafNodeIndex,
     credentials::{test_utils::new_credential, CredentialType, NewSignerBundle},
     framing::*,
-    group::{errors::*, *},
+    group::{
+        errors::*,
+        tests_and_kats::utils::storage_error::{
+            TestProvider, TestStorageError, TestStorageProvider,
+        },
+        *,
+    },
     key_packages::*,
     messages::{
         group_info::GroupInfoTBS, proposals::*, EncryptedGroupSecrets, GroupSecretsError, Welcome,
@@ -33,7 +41,8 @@ use crate::{
     },
     tree::sender_ratchet::SenderRatchetConfiguration,
     treesync::{
-        errors::ApplyUpdatePathError, node::leaf_node::Capabilities, LeafNodeParameters, TreeSync,
+        errors::ApplyUpdatePathError, node::leaf_node::Capabilities, EncryptionKey,
+        LeafNodeParameters, TreeSync,
     },
 };
 
@@ -4470,4 +4479,306 @@ fn commit_with_new_signer_signs_group_info_with_new_signer() {
         ProposalStore::new(),
     )
     .expect("Charlie failed to track the group from the exported GroupInfo");
+}
+
+/// Returns the encryption key of the leaf node that the most recent
+/// `propose_self_update` call queued in `group`.
+fn last_proposed_update_key(group: &MlsGroup) -> EncryptionKey {
+    group
+        .own_leaf_nodes
+        .last()
+        .expect("no own update leaf node queued")
+        .encryption_key()
+        .clone()
+}
+
+/// When we merge our own commit, none of our pending update proposals are
+/// applied (a committer can't apply an update proposal for its own leaf). The
+/// encryption key pairs generated for those updates are dead and must be
+/// deleted from storage.
+#[openmls_test]
+fn merging_own_commit_deletes_unapplied_update_key_pairs() {
+    let alice_provider = &Provider::default();
+    let bob_provider = &Provider::default();
+    let (mut alice_group, alice_signer, _bob_group, _bob_signer, _, _) =
+        setup_alice_bob_group(ciphersuite, alice_provider, bob_provider);
+
+    // === Alice proposes an update, then commits herself ===
+    alice_group
+        .propose_self_update(alice_provider, &alice_signer, LeafNodeParameters::default())
+        .expect("error proposing self update");
+    let update_key = last_proposed_update_key(&alice_group);
+    assert!(
+        EncryptionKeyPair::read(alice_provider, &update_key).is_some(),
+        "the update leaf's key pair should be stored after proposing"
+    );
+
+    alice_group
+        .self_update(alice_provider, &alice_signer, LeafNodeParameters::default())
+        .expect("error creating self-update commit");
+    alice_group
+        .merge_pending_commit(alice_provider)
+        .expect("error merging pending commit");
+
+    // The update was not applied and its proposal is gone, so its key pair
+    // is unreachable and must have been deleted.
+    assert_ne!(
+        alice_group.own_leaf_node().unwrap().encryption_key(),
+        &update_key
+    );
+    assert!(
+        EncryptionKeyPair::read(alice_provider, &update_key).is_none(),
+        "the key pair of an unapplied update proposal leaked into storage"
+    );
+}
+
+/// When we merge someone else's commit that applies one of our update
+/// proposals, the key pairs of our other (unapplied) update proposals are dead
+/// and must be deleted from storage.
+#[openmls_test]
+fn merging_foreign_commit_deletes_unapplied_update_key_pairs() {
+    let alice_provider = &Provider::default();
+    let bob_provider = &Provider::default();
+    let (mut alice_group, alice_signer, mut bob_group, bob_signer, _, _) =
+        setup_alice_bob_group(ciphersuite, alice_provider, bob_provider);
+
+    // === Alice proposes two updates ===
+    let (_unapplied_proposal, _) = alice_group
+        .propose_self_update(alice_provider, &alice_signer, LeafNodeParameters::default())
+        .expect("error proposing first self update");
+    let unapplied_key = last_proposed_update_key(&alice_group);
+
+    let (applied_proposal, _) = alice_group
+        .propose_self_update(alice_provider, &alice_signer, LeafNodeParameters::default())
+        .expect("error proposing second self update");
+    let applied_key = last_proposed_update_key(&alice_group);
+
+    assert!(EncryptionKeyPair::read(alice_provider, &unapplied_key).is_some());
+    assert!(EncryptionKeyPair::read(alice_provider, &applied_key).is_some());
+
+    // === Bob only receives the second update and commits it ===
+    let processed_message = bob_group
+        .process_message(
+            bob_provider,
+            applied_proposal.into_protocol_message().unwrap(),
+        )
+        .expect("bob failed processing the update proposal");
+    let ProcessedMessageContent::ProposalMessage(proposal_msg) = processed_message.into_content()
+    else {
+        panic!("expected proposal");
+    };
+    bob_group
+        .store_pending_proposal(bob_provider.storage(), *proposal_msg)
+        .unwrap();
+
+    let (commit, _, _) = bob_group
+        .commit_to_pending_proposals(bob_provider, &bob_signer)
+        .expect("error committing to pending proposals");
+    bob_group
+        .merge_pending_commit(bob_provider)
+        .expect("error merging pending commit");
+
+    // === Alice merges Bob's commit ===
+    let processed_message = alice_group
+        .process_message(alice_provider, commit.into_protocol_message().unwrap())
+        .expect("alice failed processing the commit");
+    let ProcessedMessageContent::StagedCommitMessage(staged_commit) =
+        processed_message.into_content()
+    else {
+        panic!("expected a commit");
+    };
+    alice_group
+        .merge_staged_commit(alice_provider, *staged_commit)
+        .expect("error merging commit");
+
+    assert_eq!(
+        alice_group.epoch_authenticator(),
+        bob_group.epoch_authenticator()
+    );
+    assert_eq!(
+        alice_group.own_leaf_node().unwrap().encryption_key(),
+        &applied_key
+    );
+
+    // The applied update's key pair has moved into the epoch key pairs, so
+    // the standalone copy is deleted.
+    assert!(EncryptionKeyPair::read(alice_provider, &applied_key).is_none());
+    // The other update was not applied and its proposal is gone, so its key
+    // pair is unreachable and must have been deleted.
+    assert!(
+        EncryptionKeyPair::read(alice_provider, &unapplied_key).is_none(),
+        "the key pair of an unapplied update proposal leaked into storage"
+    );
+}
+
+/// Number of epochs (out of the first few) for which `leaf_index` of
+/// `group_id` still has epoch key pairs in storage.
+fn epoch_key_pair_records(
+    provider: &impl crate::storage::OpenMlsProvider,
+    group_id: &GroupId,
+    leaf_index: LeafNodeIndex,
+) -> usize {
+    use openmls_traits::storage::StorageProvider as _;
+    (0..16u64)
+        .filter(|&epoch| {
+            let key_pairs: Vec<EncryptionKeyPair> = provider
+                .storage()
+                .encryption_epoch_key_pairs(group_id, &GroupEpoch::from(epoch), leaf_index.u32())
+                .unwrap();
+            !key_pairs.is_empty()
+        })
+        .count()
+}
+
+/// An evicted group may stay in storage, so merging our own removal must
+/// already delete our epoch key pairs, not only `MlsGroup::delete`.
+#[openmls_test]
+fn epoch_keys_deleted_when_merging_self_removal() {
+    let alice_provider = &Provider::default();
+    let bob_provider = &Provider::default();
+    let (mut alice_group, _alice_signer, mut bob_group, bob_signer, _, _) =
+        setup_alice_bob_group(ciphersuite, alice_provider, bob_provider);
+    let alice_group_id = alice_group.group_id().clone();
+    let alice_leaf = alice_group.own_leaf_index();
+
+    assert!(epoch_key_pair_records(alice_provider, &alice_group_id, alice_leaf) > 0);
+
+    let (commit, _welcome, _gi) = bob_group
+        .remove_members(bob_provider, &bob_signer, &[alice_group.own_leaf_index()])
+        .unwrap();
+    bob_group.merge_pending_commit(bob_provider).unwrap();
+
+    let commit: MlsMessageIn = commit.into();
+    let processed = alice_group
+        .process_message(alice_provider, commit.try_into_protocol_message().unwrap())
+        .unwrap();
+    let ProcessedMessageContent::StagedCommitMessage(staged) = processed.into_content() else {
+        panic!("expected a staged commit");
+    };
+    assert!(staged.self_removed());
+    alice_group
+        .merge_staged_commit(alice_provider, *staged)
+        .unwrap();
+
+    assert_eq!(
+        epoch_key_pair_records(alice_provider, &alice_group_id, alice_leaf),
+        0,
+        "epoch key pairs survive merging our own removal"
+    );
+}
+
+/// If storing our own update leaf node fails, the update's encryption key
+/// pair must not stay in storage.
+#[test]
+fn failed_self_update_proposal_leaves_no_key_pair() {
+    use openmls_traits::{types::Ciphersuite, OpenMlsProvider as _};
+    let ciphersuite = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
+    let provider = &openmls_rust_crypto::OpenMlsRustCrypto::default();
+    let (mut group, _credential, signer, _pk) = setup_alice_group(ciphersuite, provider);
+    let stored_before = provider.storage().values.read().unwrap().clone();
+
+    let failing_storage = TestStorageProvider {
+        delegate: provider.storage(),
+        errors: RefCell::new(HashMap::from([(
+            "append_own_leaf_node",
+            vec![TestStorageError::Injected("append own leaf node")],
+        )])),
+    };
+    let failing_provider = TestProvider {
+        storage: &failing_storage,
+        crypto: provider.crypto(),
+        rand: provider.rand(),
+    };
+    group
+        .propose_self_update(&failing_provider, &signer, LeafNodeParameters::default())
+        .expect_err("injected storage error should surface");
+
+    assert!(
+        *provider.storage().values.read().unwrap() == stored_before,
+        "a failed self-update proposal changed storage"
+    );
+}
+
+/// Removing our own pending update proposal deletes its leaf node and
+/// encryption key pair.
+#[openmls_test]
+fn remove_own_update_proposal_deletes_key_pair() {
+    let provider = &Provider::default();
+    let (mut group, _credential, signer, _pk) = setup_alice_group(ciphersuite, provider);
+
+    let (_, removed_ref) = group
+        .propose_self_update(provider, &signer, LeafNodeParameters::default())
+        .unwrap();
+    let removed_key = last_proposed_update_key(&group);
+    let (_, _kept_ref) = group
+        .propose_self_update(provider, &signer, LeafNodeParameters::default())
+        .unwrap();
+    let kept_key = last_proposed_update_key(&group);
+
+    group
+        .remove_pending_proposal(provider.storage(), &removed_ref)
+        .unwrap();
+
+    assert!(EncryptionKeyPair::read(provider, &removed_key).is_none());
+    assert!(EncryptionKeyPair::read(provider, &kept_key).is_some());
+    let stored_leaf_nodes: Vec<LeafNode> =
+        provider.storage().own_leaf_nodes(group.group_id()).unwrap();
+    assert_eq!(stored_leaf_nodes.len(), 1);
+    assert_eq!(stored_leaf_nodes[0].encryption_key(), &kept_key);
+}
+
+/// If deleting the previous epoch's key pairs fails during a merge, a later
+/// `MlsGroup::delete` must still remove them.
+#[openmls_test]
+fn epoch_keys_deleted_after_failed_previous_epoch_cleanup() {
+    let alice_provider = &Provider::default();
+    let bob_provider = &Provider::default();
+    let (mut alice_group, _alice_signer, mut bob_group, bob_signer, _, _) =
+        setup_alice_bob_group(ciphersuite, alice_provider, bob_provider);
+    let alice_group_id = alice_group.group_id().clone();
+    let alice_leaf = alice_group.own_leaf_index();
+
+    let commit = bob_group
+        .self_update(bob_provider, &bob_signer, LeafNodeParameters::default())
+        .unwrap()
+        .into_commit();
+    bob_group.merge_pending_commit(bob_provider).unwrap();
+
+    let commit: MlsMessageIn = commit.into();
+    let processed = alice_group
+        .process_message(alice_provider, commit.try_into_protocol_message().unwrap())
+        .unwrap();
+    let ProcessedMessageContent::StagedCommitMessage(staged) = processed.into_content() else {
+        panic!("expected a staged commit");
+    };
+
+    let failing_storage = TestStorageProvider {
+        delegate: alice_provider.storage(),
+        errors: RefCell::new(HashMap::from([(
+            "delete_encryption_epoch_key_pairs",
+            vec![TestStorageError::Injected(
+                "delete previous epoch key pairs",
+            )],
+        )])),
+    };
+    let failing_provider = TestProvider {
+        storage: &failing_storage,
+        crypto: alice_provider.crypto(),
+        rand: alice_provider.rand(),
+    };
+    alice_group
+        .merge_staged_commit(&failing_provider, *staged)
+        .expect_err("injected storage error should surface");
+    // Both the previous and the new epoch's key pairs are now stored.
+    assert_eq!(
+        epoch_key_pair_records(alice_provider, &alice_group_id, alice_leaf),
+        2
+    );
+
+    alice_group.delete(alice_provider.storage()).unwrap();
+    assert_eq!(
+        epoch_key_pair_records(alice_provider, &alice_group_id, alice_leaf),
+        0,
+        "previous epoch key pairs survive MlsGroup::delete after a failed merge cleanup"
+    );
 }

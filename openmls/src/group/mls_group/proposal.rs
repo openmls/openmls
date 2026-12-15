@@ -860,19 +860,56 @@ impl MlsGroup {
     }
 
     /// Removes a specific proposal from the store.
+    ///
+    /// If it is one of our own update proposals, this also deletes its leaf
+    /// node and encryption key pair.
     #[openmls_traits::maybe_async]
     pub async fn remove_pending_proposal<Storage: StorageProvider>(
         &mut self,
         storage: &Storage,
         proposal_ref: &ProposalRef,
     ) -> Result<(), RemoveProposalError<Storage::Error>> {
+        let own_leaf_node_position = self
+            .proposal_store()
+            .proposals()
+            .find(|proposal| proposal.proposal_reference_ref() == proposal_ref)
+            .and_then(|proposal| match proposal.proposal() {
+                Proposal::Update(update) => self
+                    .own_leaf_nodes
+                    .iter()
+                    .position(|leaf_node| leaf_node == update.leaf_node()),
+                _ => None,
+            });
+
         storage
             .remove_proposal(self.group_id(), proposal_ref)
             .await
             .map_err(RemoveProposalError::Storage)?;
         self.proposal_store_mut()
             .remove(proposal_ref)
-            .ok_or(RemoveProposalError::ProposalNotFound)
+            .ok_or(RemoveProposalError::ProposalNotFound)?;
+
+        if let Some(position) = own_leaf_node_position {
+            let leaf_node = self.own_leaf_nodes.remove(position);
+            // Storage can only delete all own leaf nodes, so store the others
+            // again.
+            storage
+                .delete_own_leaf_nodes(self.group_id())
+                .await
+                .map_err(RemoveProposalError::Storage)?;
+            for own_leaf_node in &self.own_leaf_nodes {
+                storage
+                    .append_own_leaf_node(self.group_id(), own_leaf_node)
+                    .await
+                    .map_err(RemoveProposalError::Storage)?;
+            }
+            storage
+                .delete_encryption_key_pair(leaf_node.encryption_key())
+                .await
+                .map_err(RemoveProposalError::Storage)?;
+        }
+
+        Ok(())
     }
 
     // === Create handshake messages ===

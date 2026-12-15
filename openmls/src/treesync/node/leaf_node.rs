@@ -581,8 +581,8 @@ impl LeafNode {
 
     /// Update a leaf node.
     ///
-    /// This function generates a new encryption key pair that is stored in the
-    /// key store and also returned.
+    /// This function generates and returns a new encryption key pair. The
+    /// caller has to store it.
     ///
     /// This function can be used when generating an update. In most other cases
     /// a leaf node should be generated as part of a new [`KeyPackage`].
@@ -625,8 +625,6 @@ impl LeafNode {
 
         // `LeafNodeTbs::from` above bypasses `LeafNodeTbs::new`, the usual
         // enforcement chokepoint, so it is applied here explicitly instead.
-        // This runs before the key pair below is generated and stored, so a
-        // rejected update leaves nothing behind in the key store.
         leaf_node_tbs.payload.enforce_capabilities(
             ciphersuite,
             ProtocolVersion::default(),
@@ -638,12 +636,6 @@ impl LeafNode {
         let encryption_key_pair =
             EncryptionKeyPair::random(provider.rand(), provider.crypto(), ciphersuite)?;
         leaf_node_tbs.payload.encryption_key = encryption_key_pair.public_key().clone();
-
-        // Store the encryption key pair in the key store.
-        encryption_key_pair
-            .write(provider.storage())
-            .await
-            .map_err(LeafNodeUpdateError::Storage)?;
 
         // Sign the leaf node
         let leaf_node = leaf_node_tbs.sign(signer)?;
