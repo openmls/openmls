@@ -766,11 +766,19 @@ impl MlsGroup {
 
         match staged_commit.state {
             StagedCommitState::PublicState(staged_state) => {
+                // We were removed, so we hold no keys in the new epoch.
                 self.public_group
                     .merge_diff(staged_state.into_staged_diff());
                 self.store(provider.storage())
                     .await
                     .map_err(MergeCommitError::StorageError)?;
+                self.delete_previous_epoch_keypairs(
+                    provider.storage(),
+                    #[cfg(feature = "virtual-clients-draft")]
+                    self.own_leaf_index(),
+                )
+                .await
+                .map_err(MergeCommitError::StorageError)?;
                 Ok(())
             }
             StagedCommitState::GroupMember(state) => {
