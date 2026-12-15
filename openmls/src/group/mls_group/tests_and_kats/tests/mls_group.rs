@@ -4687,6 +4687,7 @@ fn failed_self_update_proposal_leaves_no_key_pair() {
     let failing_provider = TestProvider {
         storage: &failing_storage,
         crypto: provider.crypto(),
+        rand: provider.rand(),
     };
     group
         .propose_self_update(&failing_provider, &signer, LeafNodeParameters::default())
@@ -4763,6 +4764,7 @@ fn epoch_keys_deleted_after_failed_previous_epoch_cleanup() {
     let failing_provider = TestProvider {
         storage: &failing_storage,
         crypto: alice_provider.crypto(),
+        rand: alice_provider.rand(),
     };
     alice_group
         .merge_staged_commit(&failing_provider, *staged)

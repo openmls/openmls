@@ -42,7 +42,8 @@ impl EpochKeyPairsLocation {
 
     /// Writes a random epoch key pair to this location.
     fn write_random_key_pair(&self, provider: &impl OpenMlsProvider, ciphersuite: Ciphersuite) {
-        let key_pair = EncryptionKeyPair::random(provider.crypto(), ciphersuite).unwrap();
+        let key_pair =
+            EncryptionKeyPair::random(provider.rand(), provider.crypto(), ciphersuite).unwrap();
         provider
             .storage()
             .write_encryption_epoch_key_pairs(
@@ -181,7 +182,12 @@ fn rejoining_by_external_commit_deletes_old_instance_keys() {
         .unwrap()
         .load_psks(bob_provider.storage())
         .unwrap()
-        .build(bob_provider.crypto(), &bob_signer, |_| true)
+        .build(
+            bob_provider.rand(),
+            bob_provider.crypto(),
+            &bob_signer,
+            |_| true,
+        )
         .unwrap()
         .finalize(bob_provider)
         .unwrap();
