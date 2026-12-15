@@ -544,10 +544,20 @@ impl MlsGroup {
         // epochs that lost their last reference are released.
         #[cfg(feature = "virtual-clients-draft")]
         if staged_commit.self_removed() {
-            self.drop_all_vc_derivation_epoch_references(provider.storage())
+            Self::drop_vc_derivation_epoch_references(
+                provider.storage(),
+                self.group_id(),
+                DerivationEpochLog::Delete,
+            )
+            .await
+            .map_err(|e| {
+                log::error!("vc: drop derivation epoch references on self-removal: {e:?}");
+                MergeCommitError::StorageError(e)
+            })?;
+            Self::delete_unreferenced_vc_derivation_epochs(provider.storage())
                 .await
                 .map_err(|e| {
-                    log::error!("vc: drop derivation epoch references on self-removal: {e:?}");
+                    log::error!("vc: release derivation epochs on self-removal: {e:?}");
                     MergeCommitError::StorageError(e)
                 })?;
         } else {

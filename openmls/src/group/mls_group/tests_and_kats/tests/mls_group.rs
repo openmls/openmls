@@ -1,7 +1,9 @@
 use std::{cell::RefCell, collections::HashMap, slice::from_ref};
 
 use mls_group::{
-    tests_and_kats::utils::{flip_last_byte, setup_alice_bob, setup_alice_bob_group, setup_client},
+    tests_and_kats::utils::{
+        flip_last_byte, setup_alice_bob, setup_alice_bob_group, setup_alice_group, setup_client,
+    },
     EncryptionKeyPair, GroupEpochSecrets, MessageSecretsStore,
 };
 use openmls_basic_credential::SignatureKeyPair;
@@ -4681,6 +4683,65 @@ fn epoch_keys_deleted_when_merging_self_removal() {
         0,
         "epoch key pairs survive merging our own removal"
     );
+}
+
+/// If storing our own update leaf node fails, the update's encryption key
+/// pair must not stay in storage.
+#[test]
+fn failed_self_update_proposal_leaves_no_key_pair() {
+    use openmls_traits::{types::Ciphersuite, OpenMlsProvider as _};
+    let ciphersuite = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
+    let provider = &openmls_rust_crypto::OpenMlsRustCrypto::default();
+    let (mut group, _credential, signer, _pk) = setup_alice_group(ciphersuite, provider);
+    let stored_before = provider.storage().values.read().unwrap().clone();
+
+    let failing_storage = TestStorageProvider {
+        delegate: provider.storage(),
+        errors: RefCell::new(HashMap::from([(
+            "append_own_leaf_node",
+            vec![TestStorageError::Injected("append own leaf node")],
+        )])),
+    };
+    let failing_provider = TestProvider {
+        storage: &failing_storage,
+        crypto: provider.crypto(),
+    };
+    group
+        .propose_self_update(&failing_provider, &signer, LeafNodeParameters::default())
+        .expect_err("injected storage error should surface");
+
+    assert!(
+        *provider.storage().values.read().unwrap() == stored_before,
+        "a failed self-update proposal changed storage"
+    );
+}
+
+/// Removing our own pending update proposal deletes its leaf node and
+/// encryption key pair.
+#[openmls_test]
+fn remove_own_update_proposal_deletes_key_pair() {
+    let provider = &Provider::default();
+    let (mut group, _credential, signer, _pk) = setup_alice_group(ciphersuite, provider);
+
+    let (_, removed_ref) = group
+        .propose_self_update(provider, &signer, LeafNodeParameters::default())
+        .unwrap();
+    let removed_key = last_proposed_update_key(&group);
+    let (_, _kept_ref) = group
+        .propose_self_update(provider, &signer, LeafNodeParameters::default())
+        .unwrap();
+    let kept_key = last_proposed_update_key(&group);
+
+    group
+        .remove_pending_proposal(provider.storage(), &removed_ref)
+        .unwrap();
+
+    assert!(EncryptionKeyPair::read(provider, &removed_key).is_none());
+    assert!(EncryptionKeyPair::read(provider, &kept_key).is_some());
+    let stored_leaf_nodes: Vec<LeafNode> =
+        provider.storage().own_leaf_nodes(group.group_id()).unwrap();
+    assert_eq!(stored_leaf_nodes.len(), 1);
+    assert_eq!(stored_leaf_nodes[0].encryption_key(), &kept_key);
 }
 
 /// If deleting the previous epoch's key pairs fails during a merge, a later
