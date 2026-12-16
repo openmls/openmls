@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- Added support for the ciphersuite `MLS_256_DHKEMP384_AES256GCM_SHA384_P384` (0x0007).
+
+### Changed
+
+- [#2328](https://github.com/openmls/openmls/pull/2328): `RustCrypto` no longer implements `OpenMlsRand`, which has been removed.
+  - `random_array` and `random_vec` now implement `OpenMlsCrypto` instead of `OpenMlsRand` for `RustCrypto`.
+
+## 0.7.0 (2026-11-23)
+
+### Changed
+
+- [#2261](https://github.com/openmls/openmls/pull/2261): **Breaking:** Updated to `hpke-rs` 0.8. The ML-KEM and X-Wing HPKE KEMs now follow `draft-ietf-hpke-pq`, as required by the updated `draft-ietf-mls-pq-ciphersuites`, which changes `DeriveKeyPair` for these KEMs. The PQ ciphersuites (`draft-ietf-mls-pq-ciphersuites` feature) are not compatible with earlier versions. See the `openmls` changelog.
+
 ### Fixed
 
 - `aead_encrypt` and `aead_decrypt` now return `CryptoError::InvalidLength` for a nonce of the wrong length. `sign` returns the same error for an ECDSA private key of the wrong length. Previously these inputs caused a panic.

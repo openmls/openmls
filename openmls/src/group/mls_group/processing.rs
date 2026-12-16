@@ -498,7 +498,7 @@ impl MlsGroup {
             .consume_proposal_store(true)
             .load_psks(provider.storage())
             .await?
-            .build(provider.rand(), provider.crypto(), signer, |_| true)?
+            .build(provider.crypto(), signer, |_| true)?
             .stage_commit(provider)
             .await?
             .into_contents();
@@ -544,10 +544,20 @@ impl MlsGroup {
         // epochs that lost their last reference are released.
         #[cfg(feature = "virtual-clients-draft")]
         if staged_commit.self_removed() {
-            self.drop_all_vc_derivation_epoch_references(provider.storage())
+            Self::drop_vc_derivation_epoch_references(
+                provider.storage(),
+                self.group_id(),
+                DerivationEpochLog::Delete,
+            )
+            .await
+            .map_err(|e| {
+                log::error!("vc: drop derivation epoch references on self-removal: {e:?}");
+                MergeCommitError::StorageError(e)
+            })?;
+            Self::delete_unreferenced_vc_derivation_epochs(provider.storage())
                 .await
                 .map_err(|e| {
-                    log::error!("vc: drop derivation epoch references on self-removal: {e:?}");
+                    log::error!("vc: release derivation epochs on self-removal: {e:?}");
                     MergeCommitError::StorageError(e)
                 })?;
         } else {
@@ -605,11 +615,12 @@ impl MlsGroup {
             .await
             .map_err(MergeCommitError::StorageError)?;
 
-        // Delete own KeyPackageBundles
-        self.own_leaf_nodes.clear();
-        provider
-            .storage()
-            .delete_own_leaf_nodes(self.group_id())
+        // Delete our own update leaf nodes and their encryption key pairs. Any
+        // update of ours that this commit did not apply is now dead: its
+        // proposal was dropped from the queue and the new epoch doesn't use
+        // its key. Any encryption key pair of an applied leaf node lives on
+        // in epoch encryption key pairs.
+        self.delete_own_leaf_nodes_and_key_pairs(provider.storage())
             .await
             .map_err(MergeCommitError::StorageError)?;
 

@@ -258,12 +258,7 @@ fn send_vc_commit<P: OpenMlsProvider>(
         .unwrap()
         .load_psks(sender_provider.storage())
         .unwrap()
-        .build(
-            sender_provider.rand(),
-            sender_provider.crypto(),
-            sender_signer,
-            |_| true,
-        )
+        .build(sender_provider.crypto(), sender_signer, |_| true)
         .unwrap()
         .stage_commit(sender_provider)
         .unwrap();
@@ -295,12 +290,7 @@ fn send_vc_commit_at_epoch<P: OpenMlsProvider>(
         .unwrap()
         .load_psks(sender_provider.storage())
         .unwrap()
-        .build(
-            sender_provider.rand(),
-            sender_provider.crypto(),
-            sender_signer,
-            |_| true,
-        )
+        .build(sender_provider.crypto(), sender_signer, |_| true)
         .unwrap()
         .stage_commit(sender_provider)
         .unwrap();
@@ -466,12 +456,7 @@ fn join_sibling_emulator<P: OpenMlsProvider>(
         .expect("vc emulation")
         .load_psks(alice_b_provider.storage())
         .expect("load psks")
-        .build(
-            alice_b_provider.rand(),
-            alice_b_provider.crypto(),
-            vc_signer,
-            |_| true,
-        )
+        .build(alice_b_provider.crypto(), vc_signer, |_| true)
         .expect("build external commit")
         .finalize(alice_b_provider)
         .expect("finalize external commit");
@@ -701,12 +686,7 @@ fn sibling_resync_external_commit_fails_when_receiver_lacks_operation_tree() {
         .expect("vc emulation")
         .load_psks(alice_b_provider.storage())
         .expect("load psks")
-        .build(
-            alice_b_provider.rand(),
-            alice_b_provider.crypto(),
-            &vc_signer,
-            |_| true,
-        )
+        .build(alice_b_provider.crypto(), &vc_signer, |_| true)
         .expect("build external commit")
         .finalize(&alice_b_provider)
         .expect("finalize external commit");
@@ -907,12 +887,7 @@ fn vc_two_alice_clients_in_group_with_bob_and_charly() {
         .expect("vc emulation")
         .load_psks(alice_b_provider.storage())
         .expect("load psks")
-        .build(
-            alice_b_provider.rand(),
-            alice_b_provider.crypto(),
-            &vc_signer,
-            |_| true,
-        )
+        .build(alice_b_provider.crypto(), &vc_signer, |_| true)
         .expect("build external commit")
         .finalize(&alice_b_provider)
         .expect("finalize external commit");
@@ -992,7 +967,7 @@ fn vc_two_alice_clients_in_group_with_bob_and_charly() {
             .force_self_update(true)
             .load_psks(provider.storage())
             .expect("load psks")
-            .build(provider.rand(), provider.crypto(), signer, |_| true)
+            .build(provider.crypto(), signer, |_| true)
             .expect("build commit")
             .stage_commit(provider)
             .expect("stage commit");
@@ -1247,12 +1222,7 @@ fn vc_sibling_emulator_resyncs_into_higher_level_group_via_external_commit() {
         .expect("vc emulation")
         .load_psks(alice_b_provider.storage())
         .expect("load psks")
-        .build(
-            alice_b_provider.rand(),
-            alice_b_provider.crypto(),
-            &vc_signer,
-            |_| true,
-        )
+        .build(alice_b_provider.crypto(), &vc_signer, |_| true)
         .expect("build external commit")
         .finalize(&alice_b_provider)
         .expect("finalize external commit");
@@ -1386,12 +1356,7 @@ fn vc_sibling_emulator_resyncs_into_higher_level_group_via_external_commit() {
             .force_self_update(true)
             .load_psks(bob_provider.storage())
             .expect("load psks")
-            .build(
-                bob_provider.rand(),
-                bob_provider.crypto(),
-                &bob_signer,
-                |_| true,
-            )
+            .build(bob_provider.crypto(), &bob_signer, |_| true)
             .expect("build")
             .stage_commit(&bob_provider)
             .expect("stage");
@@ -1560,12 +1525,7 @@ fn vc_second_emulator_client_onboards_via_external_commit() {
         .expect("vc emulation charly_a")
         .load_psks(charly_a_provider.storage())
         .expect("load psks")
-        .build(
-            charly_a_provider.rand(),
-            charly_a_provider.crypto(),
-            &vc_signer,
-            |_| true,
-        )
+        .build(charly_a_provider.crypto(), &vc_signer, |_| true)
         .expect("build external commit charly_a")
         .finalize(&charly_a_provider)
         .expect("finalize charly_a join");
@@ -1814,12 +1774,7 @@ fn vc_sibling_reads_app_ephemeral_from_external_commit() {
         ))))
         .load_psks(charly_a_provider.storage())
         .expect("load psks")
-        .build(
-            charly_a_provider.rand(),
-            charly_a_provider.crypto(),
-            &vc_signer,
-            |_| true,
-        )
+        .build(charly_a_provider.crypto(), &vc_signer, |_| true)
         .expect("build external commit charly_a")
         .finalize(&charly_a_provider)
         .expect("finalize charly_a join");
@@ -2092,12 +2047,7 @@ fn charly_a_external_commit_with_app_data_update<P: OpenMlsProvider>(
     ));
     builder.with_app_data_dictionary_updates(updater.changes());
     let (charly_a_main, bundle) = builder
-        .build(
-            provider.rand(),
-            provider.crypto(),
-            &scenario.vc_signer,
-            |_| true,
-        )
+        .build(provider.crypto(), &scenario.vc_signer, |_| true)
         .expect("build external commit charly_a")
         .finalize(provider)
         .expect("finalize charly_a join");
@@ -3317,6 +3267,141 @@ fn vc_batch_key_packages_join_in_any_order() {
 }
 
 #[openmls_test]
+fn vc_rejoin_at_creation_keeps_the_derivation_epoch_it_binds_to() {
+    let alice_a_provider = Provider::default();
+    let alice_b_provider = Provider::default();
+
+    let (emulator_a, _emulator_a_signer, mut emulator_b, emulator_b_signer) =
+        sibling_emulation_group(ciphersuite, &alice_a_provider, &alice_b_provider);
+    let epoch_id = newest_epoch(&emulator_a, &alice_a_provider);
+    let (vc_signer, vc_credential) =
+        shared_vc_identity(ciphersuite, &alice_a_provider, &alice_b_provider);
+    let group_id = openmls::group::GroupId::from_slice(b"VcRejoinAtCreation");
+
+    let create = |replace_old_group: bool| {
+        let mut builder = MlsGroup::builder()
+            .with_group_id(group_id.clone())
+            .with_wire_format_policy(PURE_PLAINTEXT_WIRE_FORMAT_POLICY)
+            .ciphersuite(ciphersuite)
+            .use_ratchet_tree_extension(true)
+            .with_capabilities(vc_capabilities(ciphersuite))
+            .with_leaf_node_extensions(vc_leaf_extensions())
+            .expect("attach leaf-node extensions")
+            .vc_emulation(emulator_a.group_id());
+        if replace_old_group {
+            builder = builder.replace_old_group();
+        }
+        builder
+            .build(&alice_a_provider, &vc_signer, vc_credential.clone())
+            .expect("alice_a create vc group")
+    };
+
+    let first_group = create(false);
+    let group_info =
+        export_verifiable_group_info(&first_group, &alice_a_provider, &vc_signer, true);
+    MlsGroup::vc_join_at_creation(
+        &alice_b_provider,
+        &vc_join_config(),
+        group_info,
+        None,
+        epoch_id.clone(),
+    )
+    .expect("alice_b first join");
+
+    // alice_b's emulation group registers more derivation epochs than its log
+    // keeps, so only the joined group's binding still references `epoch_id`.
+    // alice_a hasn't processed these commits.
+    for _ in 0..5 {
+        send_emulation_commit(&mut emulator_b, &alice_b_provider, &emulator_b_signer, true);
+    }
+    assert_ne!(newest_epoch(&emulator_b, &alice_b_provider), epoch_id);
+    assert!(epoch_state_exists(&alice_b_provider, &epoch_id));
+
+    // alice_a creates the group again under `epoch_id`, and alice_b joins it,
+    // replacing her first group.
+    let second_group = create(true);
+    let group_info =
+        export_verifiable_group_info(&second_group, &alice_a_provider, &vc_signer, true);
+    let mut alice_b_group = MlsGroup::vc_join_at_creation(
+        &alice_b_provider,
+        &vc_join_config(),
+        group_info,
+        None,
+        epoch_id.clone(),
+    )
+    .expect("alice_b second join");
+
+    assert!(epoch_state_exists(&alice_b_provider, &epoch_id));
+    alice_b_group
+        .create_message(&alice_b_provider, &vc_signer, b"hello")
+        .expect("alice_b send after rejoining");
+}
+
+#[openmls_test]
+fn vc_key_package_welcome_failing_in_into_group_keeps_the_replaced_group() {
+    use openmls::{components::vc_derivation_info::VirtualClientsError, group::WelcomeError};
+
+    let alice_a_provider = Provider::default();
+    let alice_b_provider = Provider::default();
+    let bob_provider = Provider::default();
+    let RetainedMaterialWelcome {
+        key_package_ref,
+        welcome,
+        ratchet_tree,
+        ..
+    } = retained_material_welcome(
+        ciphersuite,
+        &alice_a_provider,
+        &alice_b_provider,
+        &bob_provider,
+        false,
+    );
+
+    let staged_welcome =
+        StagedWelcome::build_from_welcome(&alice_b_provider, &vc_join_config(), welcome)
+            .expect("alice_b process welcome")
+            .with_ratchet_tree(ratchet_tree.into())
+            .replace_old_group()
+            .build()
+            .expect("alice_b stage welcome");
+
+    // alice_b already holds a group with the higher-level group's ID.
+    let (old_credential, old_signer) = new_credential(
+        &alice_b_provider,
+        b"AliceOld",
+        ciphersuite.signature_algorithm(),
+    );
+    let old_group = MlsGroup::builder()
+        .ciphersuite(ciphersuite)
+        .with_group_id(staged_welcome.group_context().group_id().clone())
+        .build(&alice_b_provider, &old_signer, old_credential)
+        .expect("alice_b create old group");
+
+    // Without the derivation epoch state, joining the virtual client's leaf
+    // fails after staging.
+    alice_b_provider
+        .storage()
+        .delete_retained_key_package_material(&key_package_ref)
+        .expect("delete retained material");
+    alice_b_provider
+        .storage()
+        .delete_unreferenced_vc_derivation_epoch_states::<EpochId>()
+        .expect("sweep the unreferenced epoch");
+    let result = staged_welcome.into_group(&alice_b_provider);
+    assert!(matches!(
+        result,
+        Err(WelcomeError::VirtualClientsError(
+            VirtualClientsError::MissingDerivationEpochState
+        ))
+    ));
+
+    let stored_group = MlsGroup::load(alice_b_provider.storage(), old_group.group_id())
+        .expect("load old group")
+        .expect("old group still stored");
+    assert_eq!(stored_group.own_leaf_index(), old_group.own_leaf_index());
+}
+
+#[openmls_test]
 fn vc_siblings_joined_via_key_package_welcome_read_each_others_messages() {
     use openmls::components::vc_derivation_info::{
         assemble_vc_key_package_upload, process_vc_key_package_upload,
@@ -4517,9 +4602,7 @@ fn aged_out_binding_releases_derivation_epoch_state() {
         .force_self_update(true)
         .load_psks(provider.storage())
         .expect("load psks")
-        .build(provider.rand(), provider.crypto(), &emulator_signer, |_| {
-            true
-        })
+        .build(provider.crypto(), &emulator_signer, |_| true)
         .expect("build emulator commit with marker")
         .stage_commit(&provider)
         .expect("stage emulator commit with marker");
@@ -4891,12 +4974,7 @@ fn vc_binding_is_kept_per_epoch_for_delayed_messages() {
             .force_self_update(true)
             .load_psks(alice_a_provider.storage())
             .expect("load psks")
-            .build(
-                alice_a_provider.rand(),
-                alice_a_provider.crypto(),
-                &emulator_a_signer,
-                |_| true,
-            )
+            .build(alice_a_provider.crypto(), &emulator_a_signer, |_| true)
             .expect("build emulator commit")
             .stage_commit(&alice_a_provider)
             .expect("stage emulator commit");
@@ -5034,12 +5112,7 @@ fn vc_binding_carries_forward_across_foreign_commits() {
             .force_self_update(true)
             .load_psks(bob_provider.storage())
             .expect("load psks")
-            .build(
-                bob_provider.rand(),
-                bob_provider.crypto(),
-                &bob_signer,
-                |_| true,
-            )
+            .build(bob_provider.crypto(), &bob_signer, |_| true)
             .expect("build bob commit")
             .stage_commit(&bob_provider)
             .expect("stage bob commit");
@@ -5379,12 +5452,7 @@ fn vc_own_commit_echo_surfaces_as_own_pending_commit() {
         .expect("alice_a bind commit to derivation epoch")
         .load_psks(alice_a_provider.storage())
         .expect("alice_a load psks")
-        .build(
-            alice_a_provider.rand(),
-            alice_a_provider.crypto(),
-            &vc_signer,
-            |_| true,
-        )
+        .build(alice_a_provider.crypto(), &vc_signer, |_| true)
         .expect("alice_a build vc commit")
         .stage_commit(&alice_a_provider)
         .expect("alice_a stage vc commit");
@@ -5760,12 +5828,7 @@ fn vc_group_creation_join_fails_on_non_key_package_creator_leaf() {
         .expect("vc emulation commit builder")
         .load_psks(alice_a_provider.storage())
         .expect("load psks")
-        .build(
-            alice_a_provider.rand(),
-            alice_a_provider.crypto(),
-            &vc_signer,
-            |_| true,
-        )
+        .build(alice_a_provider.crypto(), &vc_signer, |_| true)
         .expect("build commit")
         .stage_commit(&alice_a_provider)
         .expect("stage commit");
@@ -6168,12 +6231,7 @@ fn vc_private_commit_end_to_end() {
         .expect("vc emulation")
         .load_psks(alice_a_provider.storage())
         .expect("load psks")
-        .build(
-            alice_a_provider.rand(),
-            alice_a_provider.crypto(),
-            &vc_signer,
-            |_| true,
-        )
+        .build(alice_a_provider.crypto(), &vc_signer, |_| true)
         .expect("build commit")
         .stage_commit(&alice_a_provider)
         .expect("stage commit");
@@ -6271,12 +6329,7 @@ fn vc_private_commit_end_to_end() {
         .expect("vc emulation")
         .load_psks(alice_a_provider.storage())
         .expect("load psks")
-        .build(
-            alice_a_provider.rand(),
-            alice_a_provider.crypto(),
-            &vc_signer,
-            |_| true,
-        )
+        .build(alice_a_provider.crypto(), &vc_signer, |_| true)
         .expect("build second commit")
         .stage_commit(&alice_a_provider)
         .expect("stage second commit");
@@ -6537,7 +6590,7 @@ fn send_emulation_commit<P: OpenMlsProvider>(
         .derivation_epoch(new_derivation_epoch)
         .load_psks(provider.storage())
         .expect("load psks")
-        .build(provider.rand(), provider.crypto(), signer, |_| true)
+        .build(provider.crypto(), signer, |_| true)
         .expect("build emulation commit")
         .stage_commit(provider)
         .expect("stage emulation commit");
@@ -6783,7 +6836,7 @@ fn marker_with_membership_change_registers_once() {
         .derivation_epoch(true)
         .load_psks(provider_a.storage())
         .expect("load psks")
-        .build(provider_a.rand(), provider_a.crypto(), &signer_a, |_| true)
+        .build(provider_a.crypto(), &signer_a, |_| true)
         .expect("build add commit with marker")
         .stage_commit(&provider_a)
         .expect("stage add commit with marker");
@@ -6826,7 +6879,7 @@ fn external_commit_into_emulation_group_creates_vc_derivation_epoch() {
         )
         .load_psks(provider_c.storage())
         .expect("load psks")
-        .build(provider_c.rand(), provider_c.crypto(), &signer_c, |_| true)
+        .build(provider_c.crypto(), &signer_c, |_| true)
         .expect("build external commit")
         .finalize(&provider_c)
         .expect("finalize external commit");
@@ -7050,7 +7103,7 @@ fn new_derivation_epoch_requires_safe_aad() {
         .force_self_update(true)
         .load_psks(provider.storage())
         .expect("load psks")
-        .build(provider.rand(), provider.crypto(), &signer, |_| true)
+        .build(provider.crypto(), &signer, |_| true)
         .expect_err("the marker cannot be carried without Safe AAD framing");
     assert!(
         matches!(
@@ -7083,7 +7136,7 @@ fn new_derivation_epoch_requires_emulation_group() {
         .force_self_update(true)
         .load_psks(provider.storage())
         .expect("load psks")
-        .build(provider.rand(), provider.crypto(), &signer, |_| true)
+        .build(provider.crypto(), &signer, |_| true)
         .expect_err("the marker is only valid in an emulation group");
     assert!(
         matches!(

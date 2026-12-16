@@ -4,7 +4,7 @@
 > within OpenMLS.
 > Please ensure you know what you're doing when implementing your own versions.**
 
-Because implementing the `OpenMLSCryptoProvider` is challenging, requires
+Because implementing the `OpenMlsCrypto` trait is challenging, requires
 tremendous care, and is not what the average OpenMLS consumer wants to (or should)
 do, we provide two implementations that can be used.
 
@@ -19,6 +19,7 @@ Supported ciphersuites
 - MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519
 - MLS_128_DHKEMX25519_CHACHA20POLY1305_SHA256_Ed25519
 - MLS_128_DHKEMP256_AES128GCM_SHA256_P256
+- MLS_256_DHKEMP384_AES256GCM_SHA384_P384
 
 **Libcrux Crypto Provider**
 A crypto provider backed by the high-assurance cryptography library [libcrux].
@@ -30,24 +31,30 @@ Supported ciphersuites
 
 **Post-quantum ciphersuites**
 With the `draft-ietf-mls-pq-ciphersuites` feature, both providers additionally
-support ciphersuites from [draft-ietf-mls-pq-ciphersuites]. The draft has no
-IANA code points yet, so OpenMLS uses provisional ones that may change.
+support ciphersuites from [draft-ietf-mls-pq-ciphersuites]. OpenMLS uses the
+code points that revision -08 of the draft asks IANA to register. They may
+still change as the draft changes.
 
-| Draft | Ciphersuite                                            | Code point | Rust Crypto | Libcrux |
-| ----- | ------------------------------------------------------ | ---------- | ----------- | ------- |
-| TBD1  | MLS_128_MLKEM768X25519_AES128GCM_SHA256_Ed25519        | 0x004F     | ✓           | ✓       |
-| TBD2  | MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519        | 0x004E     | ✓           | ✓       |
-| TBD3  | MLS_128_MLKEM768P256_AES128GCM_SHA256_P256             | 0xF050     | ✗ (1)       | ✓       |
-| TBD4  | MLS_128_MLKEM768P256_AES256GCM_SHA384_P256             | 0xF051     | ✗ (1)       | ✓       |
-| TBD5  | MLS_192_MLKEM1024P384_AES256GCM_SHA384_P384            | 0xF052     | ✗ (1)       | ✗ (2)   |
-| TBD6  | MLS_128_MLKEM768_AES256GCM_SHA384_Ed25519              | 0xF042     | ✓           | ✓       |
-| TBD7  | MLS_128_MLKEM768_AES256GCM_SHA384_P256                 | 0x0050     | ✓           | ✓       |
-| TBD8  | MLS_192_MLKEM1024_AES256GCM_SHA384_P384                | 0x0042     | ✓           | ✗ (2)   |
-| TBD9  | MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44 | 0x0052     | ✓           | ✓       |
-| TBD10 | MLS_192_MLKEM768_AES256GCM_SHA384_MLDSA65              | 0x0051     | ✓           | ✓       |
-| TBD11 | MLS_256_MLKEM1024_AES256GCM_SHA384_MLDSA87             | 0x0907     | ✓           | ✓       |
-| –     | MLS_256_MLKEM1024_AES256GCM_SHA512_MLDSA87             | 0x0906     | ✓           | ✓       |
-| –     | MLS_256_XWING_CHACHA20POLY1305_SHA256_Ed25519 (legacy) | 0x004D     | ✗           | ✓       |
+| Ciphersuite                                            | Code point | Rust Crypto | Libcrux |
+| ------------------------------------------------------ | ---------- | ----------- | ------- |
+| MLS_128_MLKEM768X25519_AES128GCM_SHA256_Ed25519        | 0x0010     | ✓           | ✓       |
+| MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519        | 0x0011     | ✓           | ✓       |
+| MLS_128_MLKEM768P256_AES128GCM_SHA256_P256             | 0x0012     | ✗ (1)       | ✓       |
+| MLS_128_MLKEM768P256_AES256GCM_SHA384_P256             | 0x0013     | ✗ (1)       | ✓       |
+| MLS_192_MLKEM1024P384_AES256GCM_SHA384_P384            | 0x0014     | ✗ (1)       | ✗ (2)   |
+| MLS_128_MLKEM768_AES256GCM_SHA384_Ed25519              | 0x0015     | ✓           | ✓       |
+| MLS_128_MLKEM768_AES256GCM_SHA384_P256                 | 0x0016     | ✓           | ✓       |
+| MLS_192_MLKEM1024_AES256GCM_SHA384_P384                | 0x0017     | ✓           | ✗ (2)   |
+| MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44 | 0x0020     | ✓           | ✓       |
+| MLS_192_MLKEM768_AES256GCM_SHA384_MLDSA65              | 0x0021     | ✓           | ✓       |
+| MLS_256_MLKEM1024_AES256GCM_SHA384_MLDSA87             | 0x0022     | ✓           | ✓       |
+
+Two more PQ ciphersuites aren't part of the draft:
+
+| Ciphersuite                                            | Code point | Rust Crypto | Libcrux |
+| ------------------------------------------------------ | ---------- | ----------- | ------- |
+| MLS_256_MLKEM1024_AES256GCM_SHA512_MLDSA87             | 0x0906     | ✓           | ✓       |
+| MLS_256_XWING_CHACHA20POLY1305_SHA256_Ed25519 (legacy) | 0x004D     | ✗           | ✓       |
 
 - (1) The RustCrypto HPKE backend does not implement the MLKEM768-P256 and
   MLKEM1024-P384 hybrid KEMs.
@@ -55,21 +62,7 @@ IANA code points yet, so OpenMLS uses provisional ones that may change.
 
 ## The Traits
 
-There are 4 different traits defined in the [OpenMLS traits crate].
-
-### OpenMlsRand
-
-This trait defines two functions to generate arrays and vectors, and is used by
-OpenMLS to generate randomness for key generation and random identifiers.
-While there is the commonly used [rand crate], not all implementations use it.
-OpenMLS, therefore, defines its own randomness trait that needs to be implemented
-by an OpenMLS crypto provider.
-It simply needs to implement two functions to generate cryptographically secure
-randomness and store it in an array or vector.
-
-```rust,no_run,noplayground
-{{#include ../../../traits/src/random.rs:openmls_rand}}
-```
+There are 3 different traits defined in the [OpenMLS traits crate].
 
 ### OpenMlsCrypto
 
@@ -80,6 +73,7 @@ This trait defines all cryptographic functions required by OpenMLS. In particula
 - AEAD
 - Signatures
 - HPKE
+- Randomness
 
 ### StorageProvider
 
@@ -184,10 +178,9 @@ Some OpenMLS APIs require only one of the sub-traits, though.
 It is not necessary to implement all sub-traits if one functionality is missing.
 Suppose you want to use a persisting storage provider. In that case, it is
 sufficient to do a new implementation of the `StorageProvider` trait and
-combine it with one of the provided crypto and randomness trait implementations.
+combine it with one of the provided crypto trait implementations.
 
 [rust crypto]: https://crates.io/crates/openmls_rust_crypto
 [libcrux crypto]: https://crates.io/crates/openmls_libcrux_crypto
 [openmls traits crate]: https://crates.io/crates/openmls_traits
-[rand crate]: https://crates.io/crates/rand
 [draft-ietf-mls-pq-ciphersuites]: https://datatracker.ietf.org/doc/draft-ietf-mls-pq-ciphersuites

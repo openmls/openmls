@@ -1306,6 +1306,19 @@ macro_rules! impl_storage_provider_virtual_clients_draft {
     };
 }
 
+/// Trait methods that only the current `StorageProvider` version has.
+macro_rules! impl_storage_provider_current {
+    ($version:expr, $error:ty) => {
+        fn delete_all_encryption_epoch_key_pairs<GroupId: traits::GroupId<$version>>(
+            &self,
+            group_id: &GroupId,
+        ) -> Result<(), $error> {
+            let mut data = self.0 .0.lock().unwrap();
+            delete_all_epoch_key_pairs(group_id, &mut data.encryption_epoch_key_pairs)
+        }
+    };
+}
+
 /// Generates the helper functions each storage-provider module uses to read
 /// and write the in-memory `Table`s. The four modules below differ only in the
 /// serde codec (`serde_json` vs `postcard`), its error type, and which trait
@@ -1530,6 +1543,31 @@ macro_rules! storage_helpers {
             Ok(())
         }
 
+        /// Delete the epoch key pairs of `group_id` for all epochs and leaf
+        /// indices.
+        fn delete_all_epoch_key_pairs<GroupId: Key<$version>>(
+            group_id: &GroupId,
+            data: &mut Table,
+        ) -> Result<(), $err> {
+            let group_id = $ser(group_id)?;
+            let mut matching_keys = Vec::new();
+            for key in data.keys() {
+                let (key_group_id, _epoch, _leaf_index): (
+                    openmls::group::GroupId,
+                    openmls::group::GroupEpoch,
+                    u32,
+                ) = $de(key)?;
+                if $ser(&key_group_id)? == group_id {
+                    matching_keys.push(key.clone());
+                }
+            }
+            for key in matching_keys {
+                data.remove(&key);
+            }
+
+            Ok(())
+        }
+
         /// Decodes an entity from serialized bytes, e.g. an epoch id read back
         /// from a table key.
         #[cfg(feature = "virtual-clients-draft")]
@@ -1688,14 +1726,14 @@ mod serde_json_current {
             serde_json::Error,
             "extensions-draft-current"
         );
+        impl_storage_provider_current!(CURRENT_VERSION, serde_json::Error);
         impl_storage_provider_virtual_clients_draft!(CURRENT_VERSION, serde_json::Error);
     }
 
-    // The full current-version `OpenMlsProvider` (storage + crypto + rand) used to
+    // The full current-version `OpenMlsProvider` (storage + crypto) used to
     // drive a migrated group through real operations.
     impl<'a> openmls_traits::OpenMlsProvider for super::SerdeJsonOpenMlsProvider<'a> {
         type CryptoProvider = openmls_libcrux_crypto_current::CryptoProvider;
-        type RandProvider = openmls_libcrux_crypto_current::CryptoProvider;
         type StorageProvider = super::SerdeJsonProvider<'a>;
 
         fn storage(&self) -> &Self::StorageProvider {
@@ -1703,10 +1741,6 @@ mod serde_json_current {
         }
 
         fn crypto(&self) -> &Self::CryptoProvider {
-            &self.crypto
-        }
-
-        fn rand(&self) -> &Self::RandProvider {
             &self.crypto
         }
     }
@@ -1733,14 +1767,14 @@ mod ciborium_current {
             CiboriumError,
             "extensions-draft-current"
         );
+        impl_storage_provider_current!(CURRENT_VERSION, CiboriumError);
         impl_storage_provider_virtual_clients_draft!(CURRENT_VERSION, CiboriumError);
     }
 
-    // The full current-version `OpenMlsProvider` (storage + crypto + rand) used to
+    // The full current-version `OpenMlsProvider` (storage + crypto) used to
     // drive a migrated group through real operations against a CBOR store.
     impl<'a> openmls_traits::OpenMlsProvider for super::CiboriumOpenMlsProvider<'a> {
         type CryptoProvider = openmls_libcrux_crypto_current::CryptoProvider;
-        type RandProvider = openmls_libcrux_crypto_current::CryptoProvider;
         type StorageProvider = super::CiboriumProvider<'a>;
 
         fn storage(&self) -> &Self::StorageProvider {
@@ -1748,10 +1782,6 @@ mod ciborium_current {
         }
 
         fn crypto(&self) -> &Self::CryptoProvider {
-            &self.crypto
-        }
-
-        fn rand(&self) -> &Self::RandProvider {
             &self.crypto
         }
     }
@@ -1838,6 +1868,7 @@ mod postcard_current {
             postcard::Error,
             "extensions-draft-current"
         );
+        impl_storage_provider_current!(CURRENT_VERSION, postcard::Error);
         impl_storage_provider_virtual_clients_draft!(CURRENT_VERSION, postcard::Error);
     }
 

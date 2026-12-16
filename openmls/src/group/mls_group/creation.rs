@@ -166,7 +166,7 @@ impl MlsGroup {
                 log::error!("Error loading PSKs for external commit: {e:?}");
                 LibraryError::custom("Error loading PSKs for external commit")
             })?
-            .build(provider.rand(), provider.crypto(), signer, |_| true)?
+            .build(provider.crypto(), signer, |_| true)?
             .finalize(provider)
             .await?;
 
@@ -714,13 +714,16 @@ impl StagedWelcome {
     }
 
     /// Consumes the [`StagedWelcome`] and returns the respective [`MlsGroup`].
+    ///
+    /// A group with the same ID in storage is replaced. Its stored state is
+    /// deleted.
     #[openmls_traits::maybe_async]
     pub async fn into_group<Provider: OpenMlsProvider>(
         self,
         provider: &Provider,
     ) -> Result<MlsGroup, WelcomeError<Provider::StorageError>> {
-        // If we got a path secret, derive the path (which also checks if the
-        // public keys match) and store the derived keys in the key store.
+        // Staging derived the path key pairs and checked them against the
+        // public keys in the tree.
         let group_keypairs = if let Some(path_keypairs) = self.path_keypairs {
             let mut keypairs = vec![self.key_material.encryption_key_pair()];
             keypairs.extend_from_slice(&path_keypairs);
@@ -728,6 +731,58 @@ impl StagedWelcome {
         } else {
             vec![self.key_material.encryption_key_pair()]
         };
+
+        // A join via a virtual-client KeyPackage lands on a leaf shared with
+        // sibling emulator clients.
+        #[cfg(feature = "virtual-clients-draft")]
+        let shared_leaf_epoch_id = match self
+            .public_group
+            .leaf(self.own_leaf_index)
+            .map(LeafNode::vc_derivation_info)
+            .transpose()?
+            .flatten()
+        {
+            Some(derivation_info) => {
+                let epoch_id = derivation_info.epoch_id().clone();
+                provider
+                    .storage()
+                    .vc_derivation_epoch_state::<_, VcDerivationEpochState>(&epoch_id)
+                    .await
+                    .map_err(WelcomeError::StorageError)?
+                    .ok_or(WelcomeError::VirtualClientsError(
+                        VirtualClientsError::MissingDerivationEpochState,
+                    ))?;
+                Some(epoch_id)
+            }
+            None => None,
+        };
+
+        // A virtual client's own KeyPackage comes with retained material too.
+        #[cfg(feature = "virtual-clients-draft")]
+        let consumed_key_package_ref = match self.key_material.key_package_bundle() {
+            Some(key_package_bundle)
+                if !key_package_bundle.key_package().last_resort()
+                    && join_consumes_key_package(key_package_bundle)? =>
+            {
+                Some(
+                    key_package_bundle
+                        .key_package()
+                        .hash_ref(provider.crypto())?,
+                )
+            }
+            _ => None,
+        };
+
+        // All checks of the Welcome's content are done, so a Welcome that
+        // fails one leaves the replaced group in storage.
+        MlsGroup::delete_replaced_group(
+            provider.storage(),
+            self.public_group.group_id(),
+            #[cfg(feature = "virtual-clients-draft")]
+            self.emulation_group,
+        )
+        .await
+        .map_err(WelcomeError::StorageError)?;
 
         #[cfg(feature = "extensions-draft")]
         #[cfg_attr(not(feature = "virtual-clients-draft"), allow(unused_mut))]
@@ -753,35 +808,14 @@ impl StagedWelcome {
             .await?;
         }
 
-        // A join via a virtual-client KeyPackage lands on a leaf shared with
-        // sibling emulator clients. Bind the joined epoch to the leaf's
-        // derivation epoch, as an external-commit join does, so that messages
-        // siblings send from the shared leaf can be deprotected instead of
-        // being mistaken for our own echo.
         #[cfg(feature = "virtual-clients-draft")]
-        if let Some(derivation_info) = self
-            .public_group
-            .leaf(self.own_leaf_index)
-            .map(LeafNode::vc_derivation_info)
-            .transpose()?
-            .flatten()
-        {
-            let epoch_id = derivation_info.epoch_id().clone();
-            let group_id = self.public_group.group_id();
-            provider
-                .storage()
-                .vc_derivation_epoch_state::<_, VcDerivationEpochState>(&epoch_id)
-                .await
-                .map_err(WelcomeError::StorageError)?
-                .ok_or(WelcomeError::VirtualClientsError(
-                    VirtualClientsError::MissingDerivationEpochState,
-                ))?;
+        if let Some(epoch_id) = shared_leaf_epoch_id {
             // Keep one binding per retained message-secrets epoch plus the
             // current one, matching the other VC group-entry paths.
             let max_entries = self.message_secrets_store.max_epochs.saturating_add(1);
             write_vc_emulation_binding_with_pruning(
                 provider.storage(),
-                group_id,
+                self.public_group.group_id(),
                 self.public_group.group_context().epoch(),
                 epoch_id,
                 max_entries,
@@ -845,28 +879,20 @@ impl StagedWelcome {
             }
         }
 
-        // A virtual client's own KeyPackage comes with retained material too.
-        // The binding written for the joined leaf took over its epoch
-        // reference, so the KeyPackage is consumed now.
         #[cfg(feature = "virtual-clients-draft")]
-        if let Some(key_package_bundle) = self.key_material.key_package_bundle() {
-            if !key_package_bundle.key_package().last_resort()
-                && join_consumes_key_package(key_package_bundle)?
-            {
-                provider
-                    .storage()
-                    .delete_key_package(
-                        &key_package_bundle
-                            .key_package()
-                            .hash_ref(provider.crypto())?,
-                    )
-                    .await
-                    .map_err(WelcomeError::StorageError)?;
-            }
+        if let Some(key_package_ref) = consumed_key_package_ref {
+            provider
+                .storage()
+                .delete_key_package(&key_package_ref)
+                .await
+                .map_err(WelcomeError::StorageError)?;
         }
 
         mls_group
             .store(provider.storage())
+            .await
+            .map_err(WelcomeError::StorageError)?;
+        MlsGroup::delete_unreferenced_vc_derivation_epochs(provider.storage())
             .await
             .map_err(WelcomeError::StorageError)?;
 
@@ -1641,22 +1667,6 @@ impl MlsGroup {
             group_epoch_secrets.resumption_psk().clone(),
         );
 
-        // Bind epoch 0 of the created group to the derivation epoch so later
-        // VC operations in this group resolve the right derivation epoch state.
-        // Written before the group itself, so an error between the writes
-        // cannot leave a loadable group without a binding (a bound group is
-        // required for the reuse-guard MUST).
-        let max_entries = message_secrets_store.max_epochs.saturating_add(1);
-        write_vc_emulation_binding_with_pruning(
-            provider.storage(),
-            public_group.group_id(),
-            public_group.group_context().epoch(),
-            epoch_id,
-            max_entries,
-        )
-        .await
-        .map_err(Error::StorageError)?;
-
         let mls_group = MlsGroup {
             mls_group_config: join_config.clone(),
             own_leaf_nodes: vec![],
@@ -1674,12 +1684,40 @@ impl MlsGroup {
             #[cfg(feature = "virtual-clients-draft")]
             emulation_group: false,
         };
+
+        MlsGroup::delete_replaced_group(
+            provider.storage(),
+            mls_group.group_id(),
+            mls_group.emulation_group,
+        )
+        .await
+        .map_err(Error::StorageError)?;
+
+        // Bind epoch 0 of the created group to the derivation epoch so later
+        // VC operations in this group resolve the right derivation epoch state.
+        // Written before the group itself, so an error between the writes
+        // cannot leave a loadable group without a binding (a bound group is
+        // required for the reuse-guard MUST).
+        let max_entries = mls_group.message_secrets_store.max_epochs.saturating_add(1);
+        write_vc_emulation_binding_with_pruning(
+            provider.storage(),
+            mls_group.group_id(),
+            mls_group.epoch(),
+            epoch_id,
+            max_entries,
+        )
+        .await
+        .map_err(Error::StorageError)?;
+
         mls_group
             .store(provider.storage())
             .await
             .map_err(Error::StorageError)?;
         mls_group
             .store_epoch_keypairs(provider.storage(), &[leaf_keypair])
+            .await
+            .map_err(Error::StorageError)?;
+        MlsGroup::delete_unreferenced_vc_derivation_epochs(provider.storage())
             .await
             .map_err(Error::StorageError)?;
 
@@ -1792,7 +1830,7 @@ impl VcExternalCommitJoinBuilder {
             .tls_serialize_detached()
             .map_err(LibraryError::missing_bound_check)?;
         let own_leaf_index = public_group.leftmost_free_index(std::iter::empty())?;
-        let init_secret = InitSecret::random(ciphersuite, provider.rand())
+        let init_secret = InitSecret::random(ciphersuite, provider.crypto())
             .map_err(LibraryError::unexpected_crypto_error)?;
         let epoch_secrets =
             EpochSecrets::with_init_secret(provider.crypto(), ciphersuite, init_secret)
@@ -2043,11 +2081,21 @@ impl StagedVcExternalCommitJoin {
                 Some(material),
             )
             .await?;
+        MlsGroup::delete_replaced_group(
+            provider.storage(),
+            group.group_id(),
+            group.emulation_group,
+        )
+        .await
+        .map_err(Error::StorageError)?;
         group.merge_staged_commit(provider, staged).await?;
         let deletion_policy = group.mls_group_config.past_epoch_deletion_policy().clone();
         group.resize_message_secrets_store(&deletion_policy);
         group
             .store(provider.storage())
+            .await
+            .map_err(Error::StorageError)?;
+        MlsGroup::delete_unreferenced_vc_derivation_epochs(provider.storage())
             .await
             .map_err(Error::StorageError)?;
         Ok(group)

@@ -16,12 +16,12 @@ use crate::{
         commit_builder::{CommitBuilder, ExternalCommitInfo, Initial},
         past_secrets::MessageSecretsStore,
         public_group::errors::CreationFromExternalError,
-        ExternalCommitBuilderFinalizeError, LeafNodeLifetimePolicy, MlsGroup, MlsGroupJoinConfig,
-        MlsGroupState, PendingCommitState, ProposalStore, PublicGroup, QueuedProposal,
-        ValidationError, PURE_PLAINTEXT_WIRE_FORMAT_POLICY,
+        ExternalCommitBuilderFinalizeError, GroupContext, LeafNodeLifetimePolicy, MlsGroup,
+        MlsGroupJoinConfig, MlsGroupState, PendingCommitState, ProposalStore, PublicGroup,
+        QueuedProposal, ValidationError, PURE_PLAINTEXT_WIRE_FORMAT_POLICY,
     },
     messages::{
-        group_info::VerifiableGroupInfo,
+        group_info::{GroupInfo, VerifiableGroupInfo},
         proposals::{
             ExternalInitProposal, PreSharedKeyProposal, Proposal, ProposalOrRefType, ProposalType,
             RemoveProposal,
@@ -58,6 +58,10 @@ pub enum ExternalCommitBuilderError<StorageError> {
     /// Error validating proposals.
     #[error("Error validating proposals: {0}")]
     InvalidProposal(#[from] ValidationError),
+    /// Safe AAD items were set, but the group does not use Safe AAD.
+    #[cfg(feature = "extensions-draft")]
+    #[error("Safe AAD items were set, but the group does not use Safe AAD.")]
+    UnexpectedSafeAad,
 }
 
 /// This is the builder for external commits. It allows you to build an external
@@ -65,11 +69,15 @@ pub enum ExternalCommitBuilderError<StorageError> {
 /// optional SelfRemove proposals from other members, the ratchet tree, and the
 /// group join configuration can be set in the first builder stage.
 ///
-/// The second stage of this builder is a [`CommitBuilder`] that can be used to
-/// add one or more proposals by value to the external commit and specify
-/// [`LeafNodeParameters`]. Note that only proposal types that RFC 9420 and the
-/// MLS extensions draft allow in an external commit pass validation when the
-/// commit is built.
+/// [`Self::build_group`] verifies the group info and ratchet tree and returns
+/// a [`CommitBuilder`]. To inspect the verified group info and group context
+/// before building the external commit, use [`Self::verify_group`] instead,
+/// which returns a [`VerifiedExternalCommitBuilder`].
+///
+/// The [`CommitBuilder`] stage can be used to add one or more proposals by
+/// value to the external commit and specify [`LeafNodeParameters`]. Note that
+/// only proposal types that RFC 9420 and the MLS extensions draft allow in an
+/// external commit pass validation when the commit is built.
 #[derive(Default)]
 pub struct ExternalCommitBuilder {
     proposals: Vec<PublicMessageIn>,
@@ -77,6 +85,8 @@ pub struct ExternalCommitBuilder {
     config: MlsGroupJoinConfig,
     validate_lifetimes: LeafNodeLifetimePolicy,
     aad: Vec<u8>,
+    #[cfg(feature = "extensions-draft")]
+    safe_aad: Option<crate::framing::SafeAad>,
     /// Whether to join the group as an emulation group of a virtual client. Set
     /// by [`Self::emulation_group`].
     #[cfg(feature = "virtual-clients-draft")]
@@ -129,6 +139,21 @@ impl ExternalCommitBuilder {
         self
     }
 
+    /// Specifies the Safe AAD items to be included in the external commit,
+    /// replacing any set before. Items must be sorted by [`ComponentId`] in
+    /// strictly-increasing order and contain no duplicates. Building the group
+    /// fails if items are set and the group does not use Safe AAD.
+    ///
+    /// [`ComponentId`]: crate::component::ComponentId
+    #[cfg(feature = "extensions-draft")]
+    pub fn with_safe_aad(
+        mut self,
+        items: Vec<crate::framing::SafeAadItem>,
+    ) -> Result<Self, crate::framing::SafeAadError> {
+        self.safe_aad = Some(crate::framing::SafeAad::from_items(items)?);
+        Ok(self)
+    }
+
     /// Join the group as an emulation group of a virtual client. See
     /// [`MlsGroupCreateConfigBuilder::emulation_group`] for what an emulation
     /// group is.
@@ -165,6 +190,9 @@ impl ExternalCommitBuilder {
     /// Build the [`MlsGroup`] from the provided [`VerifiableGroupInfo`] and
     /// [`CredentialWithKey`].
     ///
+    /// This is equivalent to calling [`Self::verify_group`] followed by
+    /// [`VerifiedExternalCommitBuilder::build_group`].
+    ///
     /// Returns a [`CommitBuilder`] that can be used to further configure the
     /// external commit.
     pub fn build_group<Provider: OpenMlsProvider>(
@@ -176,11 +204,30 @@ impl ExternalCommitBuilder {
         CommitBuilder<'_, Initial, MlsGroup>,
         ExternalCommitBuilderError<Provider::StorageError>,
     > {
+        self.verify_group(provider, verifiable_group_info)?
+            .build_group(provider, credential_with_key)
+    }
+
+    /// Verify the provided [`VerifiableGroupInfo`] and the ratchet tree of the
+    /// group to be joined, without building an external commit. The ratchet
+    /// tree is taken from the [`VerifiableGroupInfo`] extensions if present,
+    /// and from [`Self::with_ratchet_tree`] otherwise.
+    ///
+    /// Returns a [`VerifiedExternalCommitBuilder`] that exposes the verified
+    /// [`GroupInfo`] and [`GroupContext`] and can build the external commit.
+    pub fn verify_group<Provider: OpenMlsProvider>(
+        self,
+        provider: &Provider,
+        verifiable_group_info: VerifiableGroupInfo,
+    ) -> Result<VerifiedExternalCommitBuilder, ExternalCommitBuilderError<Provider::StorageError>>
+    {
         let ExternalCommitBuilder {
             proposals,
             ratchet_tree,
-            mut config,
+            config,
             aad,
+            #[cfg(feature = "extensions-draft")]
+            safe_aad,
             validate_lifetimes,
             #[cfg(feature = "virtual-clients-draft")]
             emulation_group,
@@ -191,8 +238,6 @@ impl ExternalCommitBuilder {
             .crypto()
             .supports(group_ciphersuite)
             .map_err(|_| ExternalCommitBuilderError::UnsupportedCiphersuite(group_ciphersuite))?;
-
-        // Build the ratchet tree
 
         // Set nodes either from the extension or from the `ratchet_tree`.
         let ratchet_tree = match verifiable_group_info.extensions().ratchet_tree() {
@@ -210,7 +255,81 @@ impl ExternalCommitBuilder {
             ProposalStore::new(),
             validate_lifetimes,
         )?;
+
+        Ok(VerifiedExternalCommitBuilder {
+            public_group,
+            group_info,
+            proposals,
+            config,
+            aad,
+            #[cfg(feature = "extensions-draft")]
+            safe_aad,
+            #[cfg(feature = "virtual-clients-draft")]
+            emulation_group,
+        })
+    }
+}
+
+/// The second stage of the [`ExternalCommitBuilder`], returned by
+/// [`ExternalCommitBuilder::verify_group`]. It holds the verified group info
+/// and ratchet tree of the group to be joined, so they can be inspected before
+/// the external commit is built.
+pub struct VerifiedExternalCommitBuilder {
+    public_group: PublicGroup,
+    group_info: GroupInfo,
+    proposals: Vec<PublicMessageIn>,
+    config: MlsGroupJoinConfig,
+    aad: Vec<u8>,
+    #[cfg(feature = "extensions-draft")]
+    safe_aad: Option<crate::framing::SafeAad>,
+    #[cfg(feature = "virtual-clients-draft")]
+    emulation_group: bool,
+}
+
+impl VerifiedExternalCommitBuilder {
+    /// Returns the verified [`GroupInfo`] of the group to be joined.
+    pub fn group_info(&self) -> &GroupInfo {
+        &self.group_info
+    }
+
+    /// Returns the [`GroupContext`] of the group to be joined.
+    pub fn group_context(&self) -> &GroupContext {
+        self.public_group.group_context()
+    }
+
+    /// Build the [`MlsGroup`] from the verified group and the provided
+    /// [`CredentialWithKey`].
+    ///
+    /// Returns a [`CommitBuilder`] that can be used to further configure the
+    /// external commit.
+    pub fn build_group<Provider: OpenMlsProvider>(
+        self,
+        provider: &Provider,
+        credential_with_key: CredentialWithKey,
+    ) -> Result<
+        CommitBuilder<'_, Initial, MlsGroup>,
+        ExternalCommitBuilderError<Provider::StorageError>,
+    > {
+        let VerifiedExternalCommitBuilder {
+            public_group,
+            group_info,
+            proposals,
+            mut config,
+            aad,
+            #[cfg(feature = "extensions-draft")]
+            safe_aad,
+            #[cfg(feature = "virtual-clients-draft")]
+            emulation_group,
+        } = self;
+
         let group_context = public_group.group_context();
+
+        #[cfg(feature = "extensions-draft")]
+        if !group_context.safe_aad_required()
+            && safe_aad.as_ref().is_some_and(|s| !s.items().is_empty())
+        {
+            return Err(ExternalCommitBuilderError::UnexpectedSafeAad);
+        }
 
         // Obtain external_pub from GroupInfo extensions.
         let external_pub = group_info
@@ -331,7 +450,7 @@ impl ExternalCommitBuilder {
             own_leaf_nodes: vec![],
             aad: vec![],
             #[cfg(feature = "extensions-draft")]
-            safe_aad: crate::framing::SafeAad::empty(),
+            safe_aad: safe_aad.unwrap_or_else(crate::framing::SafeAad::empty),
             group_state: MlsGroupState::Operational,
             public_group,
             group_epoch_secrets,
@@ -428,6 +547,8 @@ impl CommitBuilder<'_, super::Complete, MlsGroup> {
     ///
     /// In contrast to the deprecated [`MlsGroup::join_by_external_commit`]
     /// there is no need to merge the pending commit.
+    ///
+    /// A group with the same ID in storage is replaced.
     #[openmls_traits::maybe_async]
     pub async fn finalize<Provider: OpenMlsProvider>(
         self,
@@ -461,6 +582,15 @@ impl CommitBuilder<'_, super::Complete, MlsGroup> {
             group.mls_group_config.wire_format_policy = wire_format_policy;
         }
 
+        MlsGroup::delete_replaced_group(
+            provider.storage(),
+            group.group_id(),
+            #[cfg(feature = "virtual-clients-draft")]
+            group.emulation_group,
+        )
+        .await
+        .map_err(ExternalCommitBuilderFinalizeError::StorageError)?;
+
         // Store the group in storage.
         group
             .store(provider.storage())
@@ -474,6 +604,9 @@ impl CommitBuilder<'_, super::Complete, MlsGroup> {
         )));
 
         group.merge_pending_commit(provider).await?;
+        MlsGroup::delete_unreferenced_vc_derivation_epochs(provider.storage())
+            .await
+            .map_err(ExternalCommitBuilderFinalizeError::StorageError)?;
 
         let bundle = super::CommitMessageBundle {
             version: group.version(),

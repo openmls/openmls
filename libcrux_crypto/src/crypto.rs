@@ -601,6 +601,18 @@ impl OpenMlsCrypto for CryptoProvider {
     fn ff1_aes128_decrypt(&self, key: &[u8; 16], ciphertext: u32) -> Result<u32, CryptoError> {
         crate::ff1::decrypt(key, ciphertext)
     }
+
+    fn random_array<const N: usize>(&self) -> Result<[u8; N], CryptoError> {
+        let mut output = [0u8; N];
+        self.fill_random(&mut output)?;
+        Ok(output)
+    }
+
+    fn random_vec(&self, len: usize) -> Result<Vec<u8>, CryptoError> {
+        let mut output = vec![0u8; len];
+        self.fill_random(&mut output)?;
+        Ok(output)
+    }
 }
 
 fn hpke_config(config: HpkeConfig) -> hpke_rs::Hpke<HpkeLibcrux> {
@@ -630,8 +642,9 @@ fn hpke_kdf(kdf: HpkeKdfType) -> hpke_rs_crypto::types::KdfAlgorithm {
 
 /// The HPKE configuration of `MLS_256_XWING_CHACHA20POLY1305_SHA256_Ed25519`
 /// (0x004D). No draft-ietf-mls-pq-ciphersuites suite uses this combination
-/// (TBD1 uses AES-128-GCM, TBD9 HKDF-SHA384), so matching on it only affects
-/// the legacy suite.
+/// (`MLS_128_MLKEM768X25519_AES128GCM_SHA256_Ed25519` uses AES-128-GCM and
+/// `MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44` uses HKDF-SHA384),
+/// so matching on it only affects the legacy suite.
 #[cfg(feature = "legacy-pq-key-derivation")]
 fn is_legacy_xwing_config(config: &HpkeConfig) -> bool {
     matches!(

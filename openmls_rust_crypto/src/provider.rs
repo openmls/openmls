@@ -1,4 +1,4 @@
-use std::sync::RwLock;
+use std::sync::{RwLock, RwLockWriteGuard};
 
 use aes_gcm::{
     aead::{Aead, Payload},
@@ -13,7 +13,6 @@ use hpke_rs_crypto::types as hpke_types;
 use hpke_rs_rust_crypto::HpkeRustCrypto;
 use openmls_traits::{
     crypto::OpenMlsCrypto,
-    random::OpenMlsRand,
     types::{
         self, AeadType, Ciphersuite, CryptoError, ExporterSecret, HashType, HpkeAeadType,
         HpkeCiphertext, HpkeConfig, HpkeKdfType, HpkeKemType, HpkeKeyPair, SignatureScheme,
@@ -92,12 +91,66 @@ fn aead_mode(aead: HpkeAeadType) -> hpke_types::AeadAlgorithm {
     }
 }
 
+// The ML-DSA operations are never inlined. With ML-DSA-87 they take more than 100 KiB of stack,
+// which `signature_key_gen`, `sign` and `verify_signature` would otherwise reserve on every call,
+// whatever the signature scheme.
+#[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
+#[inline(never)]
+fn ml_dsa_key_gen<P: ml_dsa::MlDsaParams>(
+    rng: &mut RwLockWriteGuard<rand_chacha::ChaCha20Rng>,
+) -> Result<(Vec<u8>, Vec<u8>), CryptoError> {
+    use ml_dsa::{Generate, Keypair};
+    let sk = ml_dsa::SigningKey::<P>::generate_from_rng(rng);
+    let pk = sk.verifying_key().encode().to_vec();
+    let sk = sk.to_seed().to_vec();
+    Ok((sk, pk))
+}
+
+#[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
+#[inline(never)]
+fn ml_dsa_verify<P: ml_dsa::MlDsaParams>(
+    data: &[u8],
+    pk: &[u8],
+    signature: &[u8],
+) -> Result<(), CryptoError> {
+    use ml_dsa::Verifier;
+    let encoded_key: &ml_dsa::EncodedVerifyingKey<P> =
+        pk.try_into().map_err(|_| CryptoError::InvalidLength)?;
+    let encoded_signature: &ml_dsa::EncodedSignature<P> = signature
+        .try_into()
+        .map_err(|_| CryptoError::InvalidLength)?;
+    let key = ml_dsa::VerifyingKey::<P>::decode(encoded_key);
+    let signature =
+        ml_dsa::Signature::<P>::decode(encoded_signature).ok_or(CryptoError::InvalidSignature)?;
+    key.verify(data, &signature)
+        .map_err(|_| CryptoError::InvalidSignature)
+}
+
+#[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
+#[inline(never)]
+fn ml_dsa_sign<P: ml_dsa::MlDsaParams>(data: &[u8], key: &[u8]) -> Result<Vec<u8>, CryptoError> {
+    use ml_dsa::Signer;
+    let seed: &ml_dsa::Seed = key.try_into().map_err(|_| CryptoError::InvalidLength)?;
+    let k = ml_dsa::SigningKey::<P>::from_seed(seed);
+    let signature = k.sign(data);
+    Ok(signature.encode().to_vec())
+}
+
+impl RustCrypto {
+    fn guarded_rng(&self) -> Result<RwLockWriteGuard<'_, rand_chacha::ChaCha20Rng>, CryptoError> {
+        self.rng
+            .write()
+            .map_err(|_| CryptoError::InsufficientRandomness)
+    }
+}
+
 impl OpenMlsCrypto for RustCrypto {
     fn supports(&self, ciphersuite: Ciphersuite) -> Result<(), CryptoError> {
         match ciphersuite {
             Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519
             | Ciphersuite::MLS_128_DHKEMX25519_CHACHA20POLY1305_SHA256_Ed25519
-            | Ciphersuite::MLS_128_DHKEMP256_AES128GCM_SHA256_P256 => Ok(()),
+            | Ciphersuite::MLS_128_DHKEMP256_AES128GCM_SHA256_P256
+            | Ciphersuite::MLS_256_DHKEMP384_AES256GCM_SHA384_P384 => Ok(()),
             #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
             Ciphersuite::MLS_192_MLKEM1024_AES256GCM_SHA384_P384
             | Ciphersuite::MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519
@@ -119,6 +172,7 @@ impl OpenMlsCrypto for RustCrypto {
             Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519,
             Ciphersuite::MLS_128_DHKEMX25519_CHACHA20POLY1305_SHA256_Ed25519,
             Ciphersuite::MLS_128_DHKEMP256_AES128GCM_SHA256_P256,
+            Ciphersuite::MLS_256_DHKEMP384_AES256GCM_SHA384_P384,
             #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
             Ciphersuite::MLS_192_MLKEM1024_AES256GCM_SHA384_P384,
             #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
@@ -291,74 +345,29 @@ impl OpenMlsCrypto for RustCrypto {
     ) -> Result<(Vec<u8>, Vec<u8>), openmls_traits::types::CryptoError> {
         match alg {
             SignatureScheme::ECDSA_SECP256R1_SHA256 => {
-                let mut rng = self
-                    .rng
-                    .write()
-                    .map_err(|_| CryptoError::InsufficientRandomness)?;
+                let mut rng = self.guarded_rng()?;
                 let k = SigningKey::generate_from_rng(&mut *rng);
                 let pk = k.verifying_key().to_sec1_point(false).as_bytes().into();
                 Ok((k.to_bytes().as_slice().into(), pk))
             }
             SignatureScheme::ED25519 => {
-                let mut rng = self
-                    .rng
-                    .write()
-                    .map_err(|_| CryptoError::InsufficientRandomness)?;
+                let mut rng = self.guarded_rng()?;
                 let sk = ed25519_dalek::SigningKey::generate(&mut *rng);
                 let pk = sk.verifying_key().to_bytes().into();
                 Ok((sk.to_bytes().into(), pk))
             }
             SignatureScheme::ECDSA_SECP384R1_SHA384 => {
-                let mut rng = self
-                    .rng
-                    .write()
-                    .map_err(|_| CryptoError::InsufficientRandomness)?;
+                let mut rng = self.guarded_rng()?;
                 let k = p384::ecdsa::SigningKey::generate_from_rng(&mut *rng);
                 let pk = k.verifying_key().to_sec1_point(false).as_bytes().into();
                 Ok((k.to_bytes().as_slice().into(), pk))
             }
             #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
-            SignatureScheme::MLDSA44 => {
-                use ml_dsa::{Generate, Keypair};
-                let sk = {
-                    let mut rng = self
-                        .rng
-                        .write()
-                        .map_err(|_| CryptoError::InsufficientRandomness)?;
-                    ml_dsa::SigningKey::<ml_dsa::MlDsa44>::generate_from_rng(&mut *rng)
-                };
-                let pk = sk.verifying_key().encode().to_vec();
-                let sk = sk.to_seed().to_vec();
-                Ok((sk, pk))
-            }
+            SignatureScheme::MLDSA44 => ml_dsa_key_gen::<ml_dsa::MlDsa44>(&mut self.guarded_rng()?),
             #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
-            SignatureScheme::MLDSA65 => {
-                use ml_dsa::{Generate, Keypair};
-                let sk = {
-                    let mut rng = self
-                        .rng
-                        .write()
-                        .map_err(|_| CryptoError::InsufficientRandomness)?;
-                    ml_dsa::SigningKey::<ml_dsa::MlDsa65>::generate_from_rng(&mut *rng)
-                };
-                let pk = sk.verifying_key().encode().to_vec();
-                let sk = sk.to_seed().to_vec();
-                Ok((sk, pk))
-            }
+            SignatureScheme::MLDSA65 => ml_dsa_key_gen::<ml_dsa::MlDsa65>(&mut self.guarded_rng()?),
             #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
-            SignatureScheme::MLDSA87 => {
-                use ml_dsa::{Generate, Keypair};
-                let sk = {
-                    let mut rng = self
-                        .rng
-                        .write()
-                        .map_err(|_| CryptoError::InsufficientRandomness)?;
-                    ml_dsa::SigningKey::<ml_dsa::MlDsa87>::generate_from_rng(&mut *rng)
-                };
-                let pk = sk.verifying_key().encode().to_vec();
-                let sk = sk.to_seed().to_vec();
-                Ok((sk, pk))
-            }
+            SignatureScheme::MLDSA87 => ml_dsa_key_gen::<ml_dsa::MlDsa87>(&mut self.guarded_rng()?),
             _ => Err(CryptoError::UnsupportedSignatureScheme),
         }
     }
@@ -402,47 +411,11 @@ impl OpenMlsCrypto for RustCrypto {
                 .map_err(|_| CryptoError::InvalidSignature)
             }
             #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
-            SignatureScheme::MLDSA44 => {
-                use ml_dsa::Verifier;
-                let encoded_key: &ml_dsa::EncodedVerifyingKey<ml_dsa::MlDsa44> =
-                    pk.try_into().map_err(|_| CryptoError::InvalidLength)?;
-                let encoded_signature: &ml_dsa::EncodedSignature<ml_dsa::MlDsa44> = signature
-                    .try_into()
-                    .map_err(|_| CryptoError::InvalidLength)?;
-                let key = ml_dsa::VerifyingKey::<ml_dsa::MlDsa44>::decode(encoded_key);
-                let signature = ml_dsa::Signature::<ml_dsa::MlDsa44>::decode(encoded_signature)
-                    .ok_or(CryptoError::InvalidSignature)?;
-                key.verify(data, &signature)
-                    .map_err(|_| CryptoError::InvalidSignature)
-            }
+            SignatureScheme::MLDSA44 => ml_dsa_verify::<ml_dsa::MlDsa44>(data, pk, signature),
             #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
-            SignatureScheme::MLDSA65 => {
-                use ml_dsa::Verifier;
-                let encoded_key: &ml_dsa::EncodedVerifyingKey<ml_dsa::MlDsa65> =
-                    pk.try_into().map_err(|_| CryptoError::InvalidLength)?;
-                let encoded_signature: &ml_dsa::EncodedSignature<ml_dsa::MlDsa65> = signature
-                    .try_into()
-                    .map_err(|_| CryptoError::InvalidLength)?;
-                let key = ml_dsa::VerifyingKey::<ml_dsa::MlDsa65>::decode(encoded_key);
-                let signature = ml_dsa::Signature::<ml_dsa::MlDsa65>::decode(encoded_signature)
-                    .ok_or(CryptoError::InvalidSignature)?;
-                key.verify(data, &signature)
-                    .map_err(|_| CryptoError::InvalidSignature)
-            }
+            SignatureScheme::MLDSA65 => ml_dsa_verify::<ml_dsa::MlDsa65>(data, pk, signature),
             #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
-            SignatureScheme::MLDSA87 => {
-                use ml_dsa::Verifier;
-                let encoded_key: &ml_dsa::EncodedVerifyingKey<ml_dsa::MlDsa87> =
-                    pk.try_into().map_err(|_| CryptoError::InvalidLength)?;
-                let encoded_signature: &ml_dsa::EncodedSignature<ml_dsa::MlDsa87> = signature
-                    .try_into()
-                    .map_err(|_| CryptoError::InvalidLength)?;
-                let key = ml_dsa::VerifyingKey::<ml_dsa::MlDsa87>::decode(encoded_key);
-                let signature = ml_dsa::Signature::<ml_dsa::MlDsa87>::decode(encoded_signature)
-                    .ok_or(CryptoError::InvalidSignature)?;
-                key.verify(data, &signature)
-                    .map_err(|_| CryptoError::InvalidSignature)
-            }
+            SignatureScheme::MLDSA87 => ml_dsa_verify::<ml_dsa::MlDsa87>(data, pk, signature),
             _ => Err(CryptoError::UnsupportedSignatureScheme),
         }
     }
@@ -474,29 +447,11 @@ impl OpenMlsCrypto for RustCrypto {
                 Ok(signature.to_bytes().into())
             }
             #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
-            SignatureScheme::MLDSA44 => {
-                use ml_dsa::Signer;
-                let seed: &ml_dsa::Seed = key.try_into().map_err(|_| CryptoError::InvalidLength)?;
-                let k = ml_dsa::SigningKey::<ml_dsa::MlDsa44>::from_seed(seed);
-                let signature = k.sign(data);
-                Ok(signature.encode().to_vec())
-            }
+            SignatureScheme::MLDSA44 => ml_dsa_sign::<ml_dsa::MlDsa44>(data, key),
             #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
-            SignatureScheme::MLDSA65 => {
-                use ml_dsa::Signer;
-                let seed: &ml_dsa::Seed = key.try_into().map_err(|_| CryptoError::InvalidLength)?;
-                let k = ml_dsa::SigningKey::<ml_dsa::MlDsa65>::from_seed(seed);
-                let signature = k.sign(data);
-                Ok(signature.encode().to_vec())
-            }
+            SignatureScheme::MLDSA65 => ml_dsa_sign::<ml_dsa::MlDsa65>(data, key),
             #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
-            SignatureScheme::MLDSA87 => {
-                use ml_dsa::Signer;
-                let seed: &ml_dsa::Seed = key.try_into().map_err(|_| CryptoError::InvalidLength)?;
-                let k = ml_dsa::SigningKey::<ml_dsa::MlDsa87>::from_seed(seed);
-                let signature = k.sign(data);
-                Ok(signature.encode().to_vec())
-            }
+            SignatureScheme::MLDSA87 => ml_dsa_sign::<ml_dsa::MlDsa87>(data, key),
             _ => Err(CryptoError::UnsupportedSignatureScheme),
         }
     }
@@ -653,6 +608,18 @@ impl OpenMlsCrypto for RustCrypto {
     fn ff1_aes128_decrypt(&self, key: &[u8; 16], ciphertext: u32) -> Result<u32, CryptoError> {
         crate::ff1::decrypt(key, ciphertext)
     }
+
+    fn random_array<const N: usize>(&self) -> Result<[u8; N], CryptoError> {
+        let mut out = [0u8; N];
+        self.guarded_rng()?.try_fill_bytes(&mut out);
+        Ok(out)
+    }
+
+    fn random_vec(&self, len: usize) -> Result<Vec<u8>, CryptoError> {
+        let mut out = vec![0u8; len];
+        self.guarded_rng()?.try_fill_bytes(&mut out);
+        Ok(out)
+    }
 }
 
 fn hpke_from_config(config: HpkeConfig) -> Hpke<HpkeRustCrypto> {
@@ -674,34 +641,6 @@ fn hpke_psk_from_config(config: HpkeConfig) -> Hpke<HpkeRustCrypto> {
     )
 }
 
-impl OpenMlsRand for RustCrypto {
-    type Error = RandError;
-
-    fn random_array<const N: usize>(&self) -> Result<[u8; N], Self::Error> {
-        let mut rng = self.rng.write().map_err(|_| Self::Error::LockPoisoned)?;
-        let mut out = [0u8; N];
-        rng.try_fill_bytes(&mut out)
-            .map_err(|_| Self::Error::NotEnoughRandomness)?;
-        Ok(out)
-    }
-
-    fn random_vec(&self, len: usize) -> Result<Vec<u8>, Self::Error> {
-        let mut rng = self.rng.write().map_err(|_| Self::Error::LockPoisoned)?;
-        let mut out = vec![0u8; len];
-        rng.try_fill_bytes(&mut out)
-            .map_err(|_| Self::Error::NotEnoughRandomness)?;
-        Ok(out)
-    }
-}
-
-#[derive(thiserror::Error, Debug, Copy, Clone, PartialEq, Eq)]
-pub enum RandError {
-    #[error("Rng lock is poisoned.")]
-    LockPoisoned,
-    #[error("Unable to collect enough randomness.")]
-    NotEnoughRandomness,
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -715,6 +654,92 @@ mod tests {
                 "{ciphersuite:?} is advertised by supported_ciphersuites() but rejected by supports()"
             );
         }
+    }
+
+    #[test]
+    fn supports_dhkem_p384_ciphersuite() {
+        let crypto = RustCrypto::default();
+        let ciphersuite = Ciphersuite::MLS_256_DHKEMP384_AES256GCM_SHA384_P384;
+        assert_eq!(crypto.supports(ciphersuite), Ok(()));
+        assert!(crypto.supported_ciphersuites().contains(&ciphersuite));
+    }
+
+    #[test]
+    fn dhkem_p384_hpke_round_trips() {
+        let crypto = RustCrypto::default();
+        let ciphersuite = Ciphersuite::MLS_256_DHKEMP384_AES256GCM_SHA384_P384;
+
+        let key_pair = crypto
+            .derive_hpke_keypair(ciphersuite.hpke_config(), &[7u8; 48])
+            .expect("deriving a P-384 key pair failed");
+        assert_eq!(key_pair.private.len(), 48);
+        assert_eq!(key_pair.public.len(), 97);
+
+        let ciphertext = crypto
+            .hpke_seal(
+                ciphersuite.hpke_config(),
+                &key_pair.public,
+                b"info",
+                b"aad",
+                b"plaintext",
+            )
+            .expect("HPKE seal failed");
+        assert_eq!(ciphertext.kem_output.as_slice().len(), 97);
+        let plaintext = crypto
+            .hpke_open(
+                ciphersuite.hpke_config(),
+                &ciphertext,
+                &key_pair.private,
+                b"info",
+                b"aad",
+            )
+            .expect("HPKE open failed");
+        assert_eq!(plaintext, b"plaintext");
+
+        let (enc, sender_secret) = crypto
+            .hpke_setup_sender_and_export(
+                ciphersuite.hpke_config(),
+                &key_pair.public,
+                b"info",
+                b"context",
+                48,
+            )
+            .expect("HPKE sender setup failed");
+        let receiver_secret = crypto
+            .hpke_setup_receiver_and_export(
+                ciphersuite.hpke_config(),
+                &enc,
+                &key_pair.private,
+                b"info",
+                b"context",
+                48,
+            )
+            .expect("HPKE receiver setup failed");
+        assert_eq!(&*sender_secret, &*receiver_secret);
+    }
+
+    #[test]
+    fn ecdsa_p384_sign_verify_round_trips() {
+        let crypto = RustCrypto::default();
+        let scheme = SignatureScheme::ECDSA_SECP384R1_SHA384;
+
+        let (private, public) = crypto
+            .signature_key_gen(scheme)
+            .expect("P-384 key generation failed");
+        assert_eq!(private.len(), 48);
+        assert_eq!(public.len(), 97);
+
+        let signature = crypto
+            .sign(scheme, b"data", &private)
+            .expect("P-384 signing failed");
+        assert_eq!(
+            crypto.verify_signature(scheme, b"data", &public, &signature),
+            Ok(())
+        );
+        assert_eq!(
+            crypto.verify_signature(scheme, b"other data", &public, &signature),
+            Err(CryptoError::InvalidSignature)
+        );
     }
 
     #[test]

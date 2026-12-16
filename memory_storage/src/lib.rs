@@ -1,3 +1,10 @@
+//! # OpenMLS Memory Storage
+//!
+//! This crate provides [`MemoryStorage`], which implements the OpenMLS trait
+//! [`StorageProvider`] by keeping all values in a `HashMap` in memory.
+//!
+//! This crate is for testing and prototyping only.
+
 use openmls_traits::storage::*;
 use serde::Serialize;
 use std::{collections::HashMap, sync::RwLock};
@@ -868,6 +875,19 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
     ) -> Result<(), Self::Error> {
         let key = epoch_key_pairs_id(group_id, epoch, leaf_index)?;
         self.delete::<CURRENT_VERSION>(EPOCH_KEY_PAIRS_LABEL, &key)
+    }
+
+    async fn delete_all_encryption_epoch_key_pairs<GroupId: traits::GroupId<CURRENT_VERSION>>(
+        &self,
+        group_id: &GroupId,
+    ) -> Result<(), Self::Error> {
+        // OpenMLS's `GroupId` serializes to a JSON object, which is never a
+        // prefix of another group's serialized ID.
+        let mut prefix = EPOCH_KEY_PAIRS_LABEL.to_vec();
+        prefix.extend_from_slice(&serde_json::to_vec(group_id)?);
+        let mut values = self.values.write().unwrap();
+        values.retain(|key, _| !key.starts_with(&prefix));
+        Ok(())
     }
 
     async fn clear_proposal_queue<
