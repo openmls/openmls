@@ -539,6 +539,19 @@ pub enum CreateCommitError {
     /// See [`MlsGroupStateError`] for more details.
     #[error(transparent)]
     GroupStateError(#[from] MlsGroupStateError),
+    /// A reinit commit was built for a group that is not at epoch 0.
+    #[error("A reinit commit can only be built at epoch 0 of the successor group.")]
+    ReInitEpochInvalid,
+    /// A reinit commit was built for a group whose protocol version, ciphersuite,
+    /// group_id or group_context extensions differ from the ReInit proposal's,
+    /// or with proposals that change the group_context extensions to differ
+    /// from the ReInit proposal's.
+    #[error("The group context differs from the ReInit proposal.")]
+    ReInitParameterMismatch,
+    /// [`CommitBuilder::reinit`](crate::group::CommitBuilder::reinit) was
+    /// called more than once on the same commit builder.
+    #[error("CommitBuilder::reinit was already called on this commit builder.")]
+    ReInitAlreadyAdded,
 }
 
 /// Stage commit error

@@ -3,10 +3,17 @@
 //! Reinitializing a group needs a small, fixed set of values
 //! from the old group's final epoch after committing the ReInit proposal.
 //! The old group exports these values into a [`ReInitInfo`] via
-//! [`MlsGroup::reinit_info`](crate::group::MlsGroup::reinit_info), and hands the
-//! owned struct to the receiver
-//! ([`StagedWelcome::build_from_reinit`](crate::group::StagedWelcome::build_from_reinit)),
-//! so the old group is no longer required to join the new group.
+//! [`MlsGroup::reinit_info`](crate::group::MlsGroup::reinit_info). The owned
+//! struct then replaces the old group in every step of the reinit:
+//!
+//! - The sender creates the new group with
+//!   [`MlsGroupBuilder::reinit`](crate::group::MlsGroupBuilder::reinit) and
+//!   either [`ReInitGroupBuilder::build_reinit`](crate::group::ReInitGroupBuilder::build_reinit),
+//!   or [`ReInitGroupBuilder::build_group`](crate::group::ReInitGroupBuilder::build_group)
+//!   followed by a commit built with
+//!   [`CommitBuilder::reinit`](crate::group::CommitBuilder::reinit).
+//! - The other members join from the Welcome with
+//!   [`StagedWelcome::build_from_reinit`](crate::group::StagedWelcome::build_from_reinit).
 
 use crate::{
     credentials::Credential,
@@ -19,10 +26,7 @@ use serde::{Deserialize, Serialize};
 /// The information a reinit needs from its old group.
 ///
 /// Export this from the inactive old group with
-/// [`MlsGroup::reinit_info`](crate::group::MlsGroup::reinit_info) and pass it to
-/// the receiver API
-/// [`StagedWelcome::build_from_reinit`](crate::group::StagedWelcome::build_from_reinit)
-/// (or [`PendingResumingWelcome::build_from_reinit`](crate::group::PendingResumingWelcome::build_from_reinit)).
+/// [`MlsGroup::reinit_info`](crate::group::MlsGroup::reinit_info).
 ///
 /// This is an owned snapshot, so it does not borrow the old group and can
 /// outlive it.

@@ -236,11 +236,6 @@ impl MlsGroup {
     /// `proposal` must be the ReInit proposal covered by the commit that
     /// suspended this group.
     ///
-    /// Hand the resulting [`ReInitInfo`] to the receiver
-    /// ([`StagedWelcome::build_from_reinit`](crate::group::StagedWelcome::build_from_reinit)).
-    /// The sender still seeds the new group from this group directly via
-    /// [`MlsGroupBuilder::reinit`](crate::group::MlsGroupBuilder::reinit).
-    ///
     /// The returned [`ReInitInfo`] carries this group's resumption PSK secret,
     /// which is sensitive key material.
     ///

@@ -14,8 +14,8 @@ use crate::{
     group::{
         diff::compute_path::{CommitType, PathComputationResult},
         CommitBuilderStageError, CreateCommitError, Extension, ExternalPubExtension, GroupContext,
-        GroupEpoch, GroupId, LeafNodeLifetimePolicy, ProposalQueue, ProposalQueueError,
-        QueuedProposal, RatchetTreeExtension, StagedCommit, WireFormatPolicy,
+        LeafNodeLifetimePolicy, ProposalQueue, ProposalQueueError, QueuedProposal,
+        RatchetTreeExtension, ReInitInfo, StagedCommit, WireFormatPolicy,
     },
     key_packages::KeyPackage,
     messages::{
@@ -133,6 +133,10 @@ pub struct Initial {
 
     /// Resumption secret for branch or reinit
     foreign_resumption_psk: Option<(PreSharedKeyId, ResumptionPskSecret)>,
+
+    /// The ReInit proposal's group context extensions if this is a reinit
+    /// commit. The commit's new group context must keep them.
+    reinit_extensions: Option<Extensions<GroupContext>>,
 }
 
 impl Default for Initial {
@@ -146,6 +150,7 @@ impl Default for Initial {
             lifetime_policy: LeafNodeLifetimePolicy::Verify,
             bare_aad: None,
             foreign_resumption_psk: None,
+            reinit_extensions: None,
         }
     }
 }
@@ -170,6 +175,10 @@ pub struct LoadedPsks {
     /// The bare AAD to use for this commit. If it is set, the one from the group is not used for
     /// this commit, but it is still reset by `stage_commit`.
     bare_aad: Option<Vec<u8>>,
+
+    /// The ReInit proposal's group context extensions if this is a reinit
+    /// commit. The commit's new group context must keep them.
+    reinit_extensions: Option<Extensions<GroupContext>>,
 
     #[cfg(feature = "extensions-draft")]
     app_data_dictionary_updates: Option<AppDataUpdates>,
@@ -367,7 +376,7 @@ impl<'a> CommitBuilder<'a, Initial, &mut MlsGroup> {
     /// Note that this should not be used for sub-group branching or reinit, as
     /// those PSKs are not allowed in regular proposals. Please use
     /// [`MlsGroupBuilder::branch`](crate::group::MlsGroupBuilder::branch) or
-    /// [`MlsGroupBuilder::reinit`](crate::group::MlsGroupBuilder::reinit) instead.
+    /// [`Self::reinit`] instead.
     pub fn propose_psks(
         mut self,
         psk_ids: impl IntoIterator<Item = PreSharedKeyId>,
@@ -447,34 +456,55 @@ impl<'a> CommitBuilder<'a, Initial, &mut MlsGroup> {
     ///
     /// Information about the old group comes from `reinit_info`, which the
     /// predecessor exports with [`MlsGroup::reinit_info`](crate::group::MlsGroup::reinit_info).
-    /// We accept only the required parts here to avoid unnecessary `clone`.
+    /// The group must be at epoch 0 and have been created from the same
+    /// `reinit_info` with
+    /// [`ReInitGroupBuilder::build_group`](crate::group::ReInitGroupBuilder::build_group).
     ///
     /// This adds a resumption [`PreSharedKeyId`] of usage `Reinit` to the initial
     /// commit, with a freshly sampled `psk_nonce` of length KDF.Nh.
     ///
+    /// Fails if called twice, if the group isn't at epoch 0, or if its
+    /// parameters differ from the ReInit proposal's.
+    ///
     /// [RFC 9420 §11.2]: https://www.rfc-editor.org/rfc/rfc9420.html#name-reinitialization
-    pub(crate) fn reinit(
+    pub fn reinit(
         mut self,
         crypto: &impl OpenMlsCrypto,
-        old_group_id: GroupId,
-        old_group_epoch: GroupEpoch,
-        resumption_psk_secret: ResumptionPskSecret,
+        reinit_info: &ReInitInfo,
     ) -> Result<Self, CreateCommitError> {
+        if self.stage.reinit_extensions.is_some() {
+            return Err(CreateCommitError::ReInitAlreadyAdded);
+        }
+        let reinit_proposal = reinit_info.proposal();
+        let group_context = self.group.context();
+        if group_context.epoch().as_u64() != 0 {
+            return Err(CreateCommitError::ReInitEpochInvalid);
+        }
+        if group_context.protocol_version() != reinit_proposal.version()
+            || group_context.ciphersuite() != reinit_proposal.ciphersuite()
+            || group_context.group_id() != reinit_proposal.group_id()
+            || group_context.extensions() != reinit_proposal.extensions()
+        {
+            return Err(CreateCommitError::ReInitParameterMismatch);
+        }
+
         // Sample a fresh random nonce of length KDF.Nh. Unlike branching, the
         // successor group may use a different ciphersuite than the old group, so
         // the nonce length is that of the successor group's ciphersuite.
         let psk_id = PreSharedKeyId::new(
-            self.group.ciphersuite(),
+            reinit_proposal.ciphersuite(),
             crypto,
             Psk::Resumption(ResumptionPsk::new(
                 ResumptionPskUsage::Reinit,
-                old_group_id,
-                old_group_epoch,
+                reinit_info.old_group_id().clone(),
+                reinit_info.old_group_epoch(),
             )),
         )
         .map_err(LibraryError::unexpected_crypto_error)?;
         self = self.propose_psks_unchecked([psk_id.clone()]);
-        self.stage.foreign_resumption_psk = Some((psk_id, resumption_psk_secret));
+        self.stage.foreign_resumption_psk =
+            Some((psk_id, reinit_info.resumption_psk_secret().clone()));
+        self.stage.reinit_extensions = Some(reinit_proposal.extensions().clone());
         Ok(self)
     }
 
@@ -603,7 +633,7 @@ impl<'a, G: BorrowMut<MlsGroup>> CommitBuilder<'a, Initial, G> {
         self,
         crypto: &Crypto,
         storage: &Storage,
-        emulation_group_id: &GroupId,
+        emulation_group_id: &crate::group::GroupId,
     ) -> Result<Self, CreateCommitError> {
         let epoch_id = require_newest_vc_derivation_epoch(storage, emulation_group_id).await?;
         self.vc_emulation_internal(crypto, storage, epoch_id).await
@@ -799,6 +829,7 @@ impl<'a, G: BorrowMut<MlsGroup>> CommitBuilder<'a, Initial, G> {
                         group_info_config,
                         external_commit_info: stage.external_commit_info,
                         lifetime_policy: stage.lifetime_policy,
+                        reinit_extensions: stage.reinit_extensions,
                         #[cfg(feature = "extensions-draft")]
                         app_data_dictionary_updates: None,
                     },
@@ -1204,6 +1235,14 @@ impl<'a, G: BorrowMut<MlsGroup>> CommitBuilder<'a, LoadedPsks, G> {
                 diff.update_group_context(crypto, apply_proposals_values.extensions.clone())?;
                 PathComputationResult::default()
             };
+
+        // Joiners reject a Welcome whose group context extensions differ from
+        // the ReInit proposal's (RFC 9420 §11.2).
+        if let Some(reinit_extensions) = &cur_stage.reinit_extensions {
+            if diff.group_context().extensions() != reinit_extensions {
+                return Err(CreateCommitError::ReInitParameterMismatch);
+            }
+        }
 
         let update_path_leaf_node = path_computation_result
             .encrypted_path
@@ -1942,7 +1981,11 @@ mod tests {
             mls_group::tests_and_kats::utils::{setup_alice_bob_group, setup_client},
             CreateCommitError, MlsGroup, ProposalValidationError,
         },
-        schedule::errors::PskError,
+        schedule::{
+            errors::PskError,
+            psk::{ResumptionPsk, ResumptionPskUsage},
+            PreSharedKeyId, Psk,
+        },
     };
 
     /// A resumption PSK of usage `Branch` must only appear in the initial commit
@@ -1995,10 +2038,6 @@ mod tests {
     /// A resumption PSK of usage `Reinit` must only appear in the initial commit
     /// of a group (i.e. at epoch 0). Using it in any later commit must be
     /// rejected.
-    ///
-    /// This exercises the internal [`CommitBuilder::reinit`] directly, on
-    /// an already-established group, which the public `MlsGroupBuilder::reinit`
-    /// entry point does not allow.
     #[openmls_test::openmls_test]
     fn reinit_psk_rejected_outside_initial_commit() {
         let alice_provider = &Provider::default();
@@ -2020,15 +2059,21 @@ mod tests {
 
         // `alice_group` is at epoch 1 so it must reject reinit PSK proposals.
         assert_eq!(alice_group.epoch(), 1.into());
-        let result = alice_group
-            .commit_builder()
-            .reinit(
-                alice_provider.crypto(),
+        let psk_id = PreSharedKeyId::new(
+            ciphersuite,
+            alice_provider.crypto(),
+            Psk::Resumption(ResumptionPsk::new(
+                ResumptionPskUsage::Reinit,
                 old_group.group_id().clone(),
                 old_group.epoch(),
-                old_secret,
-            )
-            .unwrap()
+            )),
+        )
+        .unwrap();
+        let mut commit_builder = alice_group
+            .commit_builder()
+            .propose_psks_unchecked([psk_id.clone()]);
+        commit_builder.stage.foreign_resumption_psk = Some((psk_id, old_secret));
+        let result = commit_builder
             .load_psks(alice_provider.storage())
             .unwrap()
             .build(alice_provider.crypto(), &alice_signer, |_| true);
