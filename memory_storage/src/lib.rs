@@ -284,6 +284,8 @@ const VC_OPERATION_TREE_LABEL: &[u8] = b"VcOperationTree";
 const RETAINED_KEY_PACKAGE_MATERIAL_LABEL: &[u8] = b"RetainedKeyPackageMaterial";
 #[cfg(feature = "virtual-clients-draft")]
 const RETAINED_KEY_PACKAGE_EPOCH_LABEL: &[u8] = b"RetainedKeyPackageEpoch";
+#[cfg(feature = "virtual-clients-draft")]
+const REINIT_PSK_LABEL: &[u8] = b"ReInitPsk";
 const INTERIM_TRANSCRIPT_HASH_LABEL: &[u8] = b"InterimTranscriptHash";
 const CONFIRMATION_TAG_LABEL: &[u8] = b"ConfirmationTag";
 
@@ -1444,6 +1446,41 @@ impl StorageProvider<CURRENT_VERSION> for MemoryStorage {
         let serialized_ref = serde_json::to_vec(hash_ref)?;
         self.delete::<CURRENT_VERSION>(RETAINED_KEY_PACKAGE_MATERIAL_LABEL, &serialized_ref)?;
         self.delete::<CURRENT_VERSION>(RETAINED_KEY_PACKAGE_EPOCH_LABEL, &serialized_ref)
+    }
+
+    #[cfg(feature = "virtual-clients-draft")]
+    async fn write_reinit_psk<
+        GroupId: traits::GroupId<CURRENT_VERSION>,
+        ReInitPsk: traits::ReInitPsk<CURRENT_VERSION>,
+    >(
+        &self,
+        group_id: &GroupId,
+        reinit_psk: &ReInitPsk,
+    ) -> Result<(), Self::Error> {
+        self.write::<CURRENT_VERSION>(
+            REINIT_PSK_LABEL,
+            &serde_json::to_vec(group_id)?,
+            serde_json::to_vec(reinit_psk)?,
+        )
+    }
+
+    #[cfg(feature = "virtual-clients-draft")]
+    async fn reinit_psk<
+        GroupId: traits::GroupId<CURRENT_VERSION>,
+        ReInitPsk: traits::ReInitPsk<CURRENT_VERSION>,
+    >(
+        &self,
+        group_id: &GroupId,
+    ) -> Result<Option<ReInitPsk>, Self::Error> {
+        self.read(REINIT_PSK_LABEL, &serde_json::to_vec(group_id)?)
+    }
+
+    #[cfg(feature = "virtual-clients-draft")]
+    async fn delete_reinit_psk<GroupId: traits::GroupId<CURRENT_VERSION>>(
+        &self,
+        group_id: &GroupId,
+    ) -> Result<(), Self::Error> {
+        self.delete::<CURRENT_VERSION>(REINIT_PSK_LABEL, &serde_json::to_vec(group_id)?)
     }
 }
 

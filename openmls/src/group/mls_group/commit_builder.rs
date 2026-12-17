@@ -44,6 +44,7 @@ use crate::{
     },
     components::vc_operation_tree::OperationSecretTree,
     extensions::AppDataDictionary,
+    group::GroupId,
 };
 #[cfg(feature = "extensions-draft")]
 use crate::{
@@ -475,16 +476,10 @@ impl<'a> CommitBuilder<'a, Initial, &mut MlsGroup> {
         if self.stage.reinit_extensions.is_some() {
             return Err(CreateCommitError::ReInitAlreadyAdded);
         }
-        let reinit_proposal = reinit_info.proposal();
-        let group_context = self.group.context();
-        if group_context.epoch().as_u64() != 0 {
+        if self.group.epoch().as_u64() != 0 {
             return Err(CreateCommitError::ReInitEpochInvalid);
         }
-        if group_context.protocol_version() != reinit_proposal.version()
-            || group_context.ciphersuite() != reinit_proposal.ciphersuite()
-            || group_context.group_id() != reinit_proposal.group_id()
-            || group_context.extensions() != reinit_proposal.extensions()
-        {
+        if !reinit_info.matches_successor_parameters(self.group.context()) {
             return Err(CreateCommitError::ReInitParameterMismatch);
         }
 
@@ -492,19 +487,15 @@ impl<'a> CommitBuilder<'a, Initial, &mut MlsGroup> {
         // successor group may use a different ciphersuite than the old group, so
         // the nonce length is that of the successor group's ciphersuite.
         let psk_id = PreSharedKeyId::new(
-            reinit_proposal.ciphersuite(),
+            reinit_info.proposal().ciphersuite(),
             crypto,
-            Psk::Resumption(ResumptionPsk::new(
-                ResumptionPskUsage::Reinit,
-                reinit_info.old_group_id().clone(),
-                reinit_info.old_group_epoch(),
-            )),
+            Psk::Resumption(reinit_info.resumption_psk()),
         )
         .map_err(LibraryError::unexpected_crypto_error)?;
         self = self.propose_psks_unchecked([psk_id.clone()]);
         self.stage.foreign_resumption_psk =
             Some((psk_id, reinit_info.resumption_psk_secret().clone()));
-        self.stage.reinit_extensions = Some(reinit_proposal.extensions().clone());
+        self.stage.reinit_extensions = Some(reinit_info.proposal().extensions().clone());
         Ok(self)
     }
 
@@ -633,7 +624,7 @@ impl<'a, G: BorrowMut<MlsGroup>> CommitBuilder<'a, Initial, G> {
         self,
         crypto: &Crypto,
         storage: &Storage,
-        emulation_group_id: &crate::group::GroupId,
+        emulation_group_id: &GroupId,
     ) -> Result<Self, CreateCommitError> {
         let epoch_id = require_newest_vc_derivation_epoch(storage, emulation_group_id).await?;
         self.vc_emulation_internal(crypto, storage, epoch_id).await

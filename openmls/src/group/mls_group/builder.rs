@@ -667,6 +667,12 @@ impl ReInitGroupBuilder<'_> {
     /// The application must ensure that `members` match the members of the predecessor group,
     /// otherwise joiners will reject the Welcome, see also [`JoinBuilder::check_members`](crate::group::mls_group::creation::JoinBuilder::check_members).
     ///
+    #[cfg_attr(
+        feature = "virtual-clients-draft",
+        doc = "If the group builder was configured with [`MlsGroupBuilder::vc_emulation`],\n\
+        the commit is a virtual-client commit of the same emulation group, as with\n\
+        [`CommitBuilder::vc_emulation`](crate::group::CommitBuilder::vc_emulation).\n"
+    )]
     /// It returns the new (epoch-0) group and the [`CommitMessageBundle`]
     /// carrying the first commit and `Welcome`.
     ///
@@ -686,15 +692,27 @@ impl ReInitGroupBuilder<'_> {
             reinit_info,
             force_self_update,
         } = self;
+        #[cfg(feature = "virtual-clients-draft")]
+        let vc_emulation_group_id = group_builder.vc_emulation_group_id.clone();
         let mut group = Self::successor_group_builder(group_builder, &reinit_info.proposal)
             .build(provider, signer, credential_with_key)
             .await?;
 
-        let bundle = group
+        let commit_builder = group
             .commit_builder()
             .reinit(provider.crypto(), reinit_info)?
             .propose_adds(members)
-            .force_self_update(force_self_update)
+            .force_self_update(force_self_update);
+        #[cfg(feature = "virtual-clients-draft")]
+        let commit_builder = match &vc_emulation_group_id {
+            Some(emulation_group_id) => {
+                commit_builder
+                    .vc_emulation(provider.crypto(), provider.storage(), emulation_group_id)
+                    .await?
+            }
+            None => commit_builder,
+        };
+        let bundle = commit_builder
             .load_psks(provider.storage())
             .await?
             .build(provider.crypto(), signer, |_| true)?
