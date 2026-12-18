@@ -799,3 +799,243 @@ fn self_remove_proposals_always_public() {
         LeaveGroupError::CannotSelfRemoveWithPureCiphertext
     );
 }
+
+// Verify that receiver-side Commit validation rejects:
+// 1. A committer committing their own SelfRemove proposal (by reference)
+// 2. A committer committing an inline SelfRemove proposal
+// 3. A Commit combining SelfRemove with Remove, Update, or another SelfRemove for the same leaf
+#[openmls_test::openmls_test]
+fn self_remove_commit_validation() {
+    use crate::framing::mls_auth_content::AuthenticatedContent;
+    use crate::framing::{FramingParameters, MlsMessageOut};
+    use crate::group::{LeafNodeLifetimePolicy, ProposalValidationError, StageCommitError};
+    use crate::messages::proposals::{Proposal, ProposalOrRef, RemoveProposal};
+    use crate::messages::Commit;
+
+    let alice_provider = &Provider::default();
+    let bob_provider = &Provider::default();
+
+    let (alice_credential, alice_signer) =
+        test_utils::new_credential(alice_provider, b"Alice", ciphersuite.signature_algorithm());
+    let (bob_credential, bob_signer) =
+        test_utils::new_credential(bob_provider, b"Bob", ciphersuite.signature_algorithm());
+
+    let capabilities = Capabilities::new(
+        None,
+        Some(&[ciphersuite]),
+        None,
+        Some(&[ProposalType::SelfRemove]),
+        Some(&[CredentialType::Basic]),
+    );
+
+    let bob_kpb = KeyPackage::builder()
+        .leaf_node_capabilities(capabilities.clone())
+        .build(
+            ciphersuite,
+            bob_provider,
+            &bob_signer,
+            bob_credential.clone(),
+        )
+        .unwrap();
+
+    let mut alice_group = MlsGroup::builder()
+        .ciphersuite(ciphersuite)
+        .with_capabilities(capabilities)
+        .with_wire_format_policy(PURE_PLAINTEXT_WIRE_FORMAT_POLICY)
+        .build(alice_provider, &alice_signer, alice_credential.clone())
+        .unwrap();
+
+    let (_commit, welcome, _) = alice_group
+        .add_members(
+            alice_provider,
+            &alice_signer,
+            core::slice::from_ref(bob_kpb.key_package()),
+        )
+        .unwrap();
+    alice_group.merge_pending_commit(alice_provider).unwrap();
+
+    let mut bob_group = StagedWelcome::new_from_welcome(
+        bob_provider,
+        &MlsGroupJoinConfig::builder()
+            .wire_format_policy(PURE_PLAINTEXT_WIRE_FORMAT_POLICY)
+            .build(),
+        welcome.into_welcome().unwrap(),
+        Some(alice_group.export_ratchet_tree().into()),
+    )
+    .and_then(|s| s.into_group(bob_provider))
+    .unwrap();
+
+    // Bob sends two distinct SelfRemove proposals (different AAD so their ProposalRefs differ
+    // even under deterministic signature schemes like Ed25519) and an Update proposal, all stored by Alice.
+    let self_remove_1 = bob_group
+        .leave_group_via_self_remove(bob_provider, &bob_signer)
+        .unwrap();
+    bob_group.set_aad(b"second".to_vec());
+    let self_remove_2 = bob_group
+        .leave_group_via_self_remove(bob_provider, &bob_signer)
+        .unwrap();
+    let (bob_update, _) = bob_group
+        .propose_self_update(bob_provider, &bob_signer, LeafNodeParameters::default())
+        .unwrap();
+
+    let mut store_proposal = |msg: MlsMessageOut| {
+        let processed = alice_group
+            .process_message(alice_provider, msg.into_protocol_message().unwrap())
+            .unwrap();
+        match processed.into_content() {
+            ProcessedMessageContent::ProposalMessage(qp) => {
+                let proposal_ref = qp.proposal_reference();
+                alice_group
+                    .store_pending_proposal(alice_provider.storage(), *qp)
+                    .unwrap();
+                proposal_ref
+            }
+            _ => panic!("Expected a ProposalMessage."),
+        }
+    };
+
+    let self_remove_ref_1 = store_proposal(self_remove_1);
+    let self_remove_ref_2 = store_proposal(self_remove_2);
+    let bob_update_ref = store_proposal(bob_update);
+
+    let fp = FramingParameters::new(&[], WireFormat::PublicMessage);
+
+    // 1. Committer (Bob) committing his own SelfRemove by reference must fail with AttemptedSelfRemoval.
+    let bob_ref_commit = Commit {
+        proposals: vec![ProposalOrRef::Reference(Box::new(
+            self_remove_ref_1.clone(),
+        ))],
+        path: None,
+    };
+    let bob_ref_content = AuthenticatedContent::commit(
+        fp,
+        Sender::Member(bob_group.own_leaf_index()),
+        bob_ref_commit,
+        bob_group.export_group_context(),
+        &bob_signer,
+    )
+    .unwrap();
+    assert_eq!(
+        alice_group
+            .public_group()
+            .validate_commit(
+                &bob_ref_content,
+                alice_provider.crypto(),
+                LeafNodeLifetimePolicy::Verify,
+            )
+            .unwrap_err(),
+        StageCommitError::AttemptedSelfRemoval
+    );
+
+    // 2. Committer (Bob) committing an inline SelfRemove must fail with AttemptedSelfRemoval.
+    let bob_inline_commit = Commit {
+        proposals: vec![ProposalOrRef::Proposal(Box::new(Proposal::SelfRemove))],
+        path: None,
+    };
+    let bob_inline_content = AuthenticatedContent::commit(
+        fp,
+        Sender::Member(bob_group.own_leaf_index()),
+        bob_inline_commit,
+        bob_group.export_group_context(),
+        &bob_signer,
+    )
+    .unwrap();
+    assert_eq!(
+        alice_group
+            .public_group()
+            .validate_commit(
+                &bob_inline_content,
+                alice_provider.crypto(),
+                LeafNodeLifetimePolicy::Verify,
+            )
+            .unwrap_err(),
+        StageCommitError::AttemptedSelfRemoval
+    );
+
+    // 3. Remove(Bob) + SelfRemove(Bob) in the same Commit must fail with DuplicateMemberRemoval.
+    let remove_and_self_remove = Commit {
+        proposals: vec![
+            ProposalOrRef::Reference(Box::new(self_remove_ref_1.clone())),
+            ProposalOrRef::Proposal(Box::new(Proposal::Remove(Box::new(RemoveProposal {
+                removed: bob_group.own_leaf_index(),
+            })))),
+        ],
+        path: None,
+    };
+    let content = AuthenticatedContent::commit(
+        fp,
+        Sender::Member(alice_group.own_leaf_index()),
+        remove_and_self_remove,
+        alice_group.export_group_context(),
+        &alice_signer,
+    )
+    .unwrap();
+    assert_eq!(
+        alice_group
+            .public_group()
+            .validate_commit(
+                &content,
+                alice_provider.crypto(),
+                LeafNodeLifetimePolicy::Verify,
+            )
+            .unwrap_err(),
+        StageCommitError::ProposalValidationError(ProposalValidationError::DuplicateMemberRemoval)
+    );
+
+    // 4. Update(Bob) + SelfRemove(Bob) in the same Commit must fail with DuplicateMemberRemoval.
+    let update_and_self_remove = Commit {
+        proposals: vec![
+            ProposalOrRef::Reference(Box::new(bob_update_ref)),
+            ProposalOrRef::Reference(Box::new(self_remove_ref_1.clone())),
+        ],
+        path: None,
+    };
+    let content = AuthenticatedContent::commit(
+        fp,
+        Sender::Member(alice_group.own_leaf_index()),
+        update_and_self_remove,
+        alice_group.export_group_context(),
+        &alice_signer,
+    )
+    .unwrap();
+    assert_eq!(
+        alice_group
+            .public_group()
+            .validate_commit(
+                &content,
+                alice_provider.crypto(),
+                LeafNodeLifetimePolicy::Verify,
+            )
+            .unwrap_err(),
+        StageCommitError::ProposalValidationError(ProposalValidationError::DuplicateMemberRemoval)
+    );
+
+    // 5. Two distinct SelfRemove(Bob) proposals in the same Commit must fail with DuplicateMemberRemoval.
+    assert_ne!(self_remove_ref_1, self_remove_ref_2);
+    let two_self_removes = Commit {
+        proposals: vec![
+            ProposalOrRef::Reference(Box::new(self_remove_ref_1)),
+            ProposalOrRef::Reference(Box::new(self_remove_ref_2)),
+        ],
+        path: None,
+    };
+    let content = AuthenticatedContent::commit(
+        fp,
+        Sender::Member(alice_group.own_leaf_index()),
+        two_self_removes,
+        alice_group.export_group_context(),
+        &alice_signer,
+    )
+    .unwrap();
+    assert_eq!(
+        alice_group
+            .public_group()
+            .validate_commit(
+                &content,
+                alice_provider.crypto(),
+                LeafNodeLifetimePolicy::Verify,
+            )
+            .unwrap_err(),
+        StageCommitError::ProposalValidationError(ProposalValidationError::DuplicateMemberRemoval)
+    );
+}
