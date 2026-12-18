@@ -111,7 +111,11 @@ macro_rules! impl_propose_fun {
                 .map_err(ProposalError::StorageError)?;
             self.proposal_store_mut().add(queued_proposal);
 
-            let framing = self.content_to_mls_message(proposal, provider).await?;
+            let framing = self.content_to_mls_message(
+                proposal,
+                self.configuration().wire_format_policy().outgoing().into(),
+                provider,
+            ).await?;
 
             self.reset_aad();
             Ok((framing, proposal_ref))
@@ -467,7 +471,11 @@ impl MlsGroup {
             .map_err(ProposeAddMemberError::StorageError)?;
         self.proposal_store_mut().add(proposal);
 
-        let framing = self.content_to_mls_message(add_proposal, provider).await?;
+        let framing = self.content_to_mls_message(
+            add_proposal,
+            self.configuration().wire_format_policy().outgoing().into(),
+            provider,
+        ).await?;
 
         self.reset_aad();
         Ok((framing, proposal_ref))
@@ -528,7 +536,11 @@ impl MlsGroup {
         self.proposal_store_mut().add(proposal);
 
         let framing = self
-            .content_to_mls_message(remove_proposal, provider)
+            .content_to_mls_message(
+                remove_proposal,
+                self.configuration().wire_format_policy().outgoing().into(),
+                provider,
+            )
             .await?;
 
         self.reset_aad();
@@ -690,7 +702,11 @@ impl MlsGroup {
             .map_err(ProposalError::StorageError)?;
         self.proposal_store_mut().add(queued_proposal);
 
-        let framing = self.content_to_mls_message(proposal, provider).await?;
+        let framing = self.content_to_mls_message(
+            proposal,    
+            self.configuration().wire_format_policy().outgoing().into(),
+            provider,
+        ).await?;
 
         self.reset_aad();
         Ok((framing, proposal_ref))
@@ -738,7 +754,11 @@ impl MlsGroup {
             .map_err(ProposalError::StorageError)?;
         self.proposal_store_mut().add(queued_proposal);
 
-        let framing = self.content_to_mls_message(proposal, provider).await?;
+        let framing = self.content_to_mls_message(
+            proposal,    
+            self.configuration().wire_format_policy().outgoing().into(),
+            provider,
+        ).await?;
 
         self.reset_aad();
         Ok((framing.message, proposal_ref))
@@ -853,7 +873,11 @@ impl MlsGroup {
             .map_err(ProposalError::StorageError)?;
         self.proposal_store_mut().add(queued_proposal);
 
-        let framing = self.content_to_mls_message(proposal, provider).await?;
+        let framing = self.content_to_mls_message(
+            proposal,    
+            self.configuration().wire_format_policy().outgoing().into(),
+            provider,
+        ).await?;
 
         self.reset_aad();
         Ok((framing, proposal_ref))

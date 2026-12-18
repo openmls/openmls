@@ -8,29 +8,15 @@ use super::CommitMessageBundle;
 use crate::treesync::LeafNodeParameters;
 
 use crate::{
-    binary_tree::LeafNodeIndex,
-    credentials::CredentialWithKey,
-    error::LibraryError,
-    framing::{ContentType, DecryptedMessage, PublicMessageIn, Sender},
-    group::{
-        commit_builder::{CommitBuilder, ExternalCommitInfo, Initial},
-        past_secrets::MessageSecretsStore,
-        public_group::errors::CreationFromExternalError,
-        ExternalCommitBuilderFinalizeError, GroupContext, LeafNodeLifetimePolicy, MlsGroup,
-        MlsGroupJoinConfig, MlsGroupState, PendingCommitState, ProposalStore, PublicGroup,
-        QueuedProposal, ValidationError, PURE_PLAINTEXT_WIRE_FORMAT_POLICY,
-    },
-    messages::{
+    binary_tree::LeafNodeIndex, credentials::CredentialWithKey, error::LibraryError, framing::{ContentType, DecryptedMessage, PublicMessageIn, Sender, WireFormat}, group::{
+        ExternalCommitBuilderFinalizeError, GroupContext, LeafNodeLifetimePolicy, MlsGroup, MlsGroupJoinConfig, MlsGroupState, PURE_PLAINTEXT_WIRE_FORMAT_POLICY, PendingCommitState, ProposalStore, PublicGroup, QueuedProposal, ValidationError, commit_builder::{CommitBuilder, ExternalCommitInfo, Initial}, past_secrets::MessageSecretsStore, public_group::errors::CreationFromExternalError,
+    }, messages::{
         group_info::{GroupInfo, VerifiableGroupInfo},
         proposals::{
             ExternalInitProposal, PreSharedKeyProposal, Proposal, ProposalOrRefType, ProposalType,
             RemoveProposal,
         },
-    },
-    schedule::{psk::store::ResumptionPskStore, EpochSecrets, InitSecret},
-    storage::OpenMlsProvider,
-    treesync::RatchetTreeIn,
-    versions::ProtocolVersion,
+    }, schedule::{EpochSecrets, InitSecret, psk::store::ResumptionPskStore}, storage::OpenMlsProvider, treesync::RatchetTreeIn, versions::ProtocolVersion,
 };
 
 /// Error type for the [`ExternalCommitBuilder`].
@@ -563,6 +549,7 @@ impl CommitBuilder<'_, super::Complete, MlsGroup> {
                 super::Complete {
                     result: create_commit_result,
                     original_wire_format_policy,
+                    ..
                 },
             ..
         } = self;
@@ -571,7 +558,11 @@ impl CommitBuilder<'_, super::Complete, MlsGroup> {
         // commit is always framed as a PublicMessage, so it carries no
         // handshake confirmation data.
         let mls_message = group
-            .content_to_mls_message(create_commit_result.commit, provider)
+            .content_to_mls_message(
+                create_commit_result.commit,
+                WireFormat::PublicMessage, // TODO: verify this is correct?
+                provider,
+            )
             .await?
             .message;
 
