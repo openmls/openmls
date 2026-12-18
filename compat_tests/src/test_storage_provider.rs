@@ -85,6 +85,7 @@ struct Data {
     vc_operation_tree: Table,
     retained_key_package_material: Table,
     retained_key_package_epoch: Table,
+    reinit_psk: Table,
 }
 
 #[derive(Default)]
@@ -1302,6 +1303,40 @@ macro_rules! impl_storage_provider_virtual_clients_draft {
             let mut data = self.0 .0.lock().unwrap();
             delete(hash_ref, &mut data.retained_key_package_material)?;
             delete(hash_ref, &mut data.retained_key_package_epoch)
+        }
+
+        #[cfg(feature = "virtual-clients-draft")]
+        fn write_reinit_psk<
+            GroupId: traits::GroupId<$version>,
+            ReInitPsk: traits::ReInitPsk<$version>,
+        >(
+            &self,
+            group_id: &GroupId,
+            reinit_psk: &ReInitPsk,
+        ) -> Result<(), $error> {
+            let mut data = self.0 .0.lock().unwrap();
+            write(group_id, reinit_psk, &mut data.reinit_psk)
+        }
+
+        #[cfg(feature = "virtual-clients-draft")]
+        fn reinit_psk<
+            GroupId: traits::GroupId<$version>,
+            ReInitPsk: traits::ReInitPsk<$version>,
+        >(
+            &self,
+            group_id: &GroupId,
+        ) -> Result<Option<ReInitPsk>, $error> {
+            let data = self.0 .0.lock().unwrap();
+            read(group_id, &data.reinit_psk)
+        }
+
+        #[cfg(feature = "virtual-clients-draft")]
+        fn delete_reinit_psk<GroupId: traits::GroupId<$version>>(
+            &self,
+            group_id: &GroupId,
+        ) -> Result<(), $error> {
+            let mut data = self.0 .0.lock().unwrap();
+            delete(group_id, &mut data.reinit_psk)
         }
     };
 }

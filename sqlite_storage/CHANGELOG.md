@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- [#2369](https://github.com/openmls/openmls/pull/2369): Implemented `StorageProvider::write_reinit_psk`, `StorageProvider::reinit_psk` and `StorageProvider::delete_reinit_psk` behind the `virtual-clients-draft` feature flag. The PSKs are stored in the new `vc_reinit_psks` table, which the `V9__vc_reinit_psks` migration creates.
 - [#2366](https://github.com/openmls/openmls/pull/2366): Implemented `StorageProvider::delete_all_encryption_epoch_key_pairs`.
 
 ## 0.4.0 (2026-11-23)

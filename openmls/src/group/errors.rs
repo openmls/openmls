@@ -10,6 +10,8 @@ use super::public_group::errors::ApplyAppDataUpdateError;
 
 pub use super::mls_group::errors::*;
 use super::public_group::errors::CreationFromExternalError;
+#[cfg(feature = "virtual-clients-draft")]
+use crate::schedule::psk::ResumptionPsk;
 use crate::{
     ciphersuite::signable::SignatureError,
     error::LibraryError,
@@ -444,6 +446,29 @@ pub enum StageCommitError {
     /// Duplicate PSK Proposal.
     #[error("Duplicate PSK proposal with PSK ID {0:?}.")]
     DuplicatePskId(PreSharedKeyId),
+    /// The commit's reinit PSK refers to a different old group or epoch than
+    /// the [`ReInitInfo`](crate::group::ReInitInfo) set with
+    /// [`MlsGroup::set_reinit_info`](crate::group::MlsGroup::set_reinit_info).
+    #[cfg(feature = "virtual-clients-draft")]
+    #[error("The commit's reinit PSK {got:?} differs from the ReInitInfo's {expected:?}.")]
+    ReInitPskMismatch {
+        /// The reinit PSK the ReInitInfo describes.
+        expected: ResumptionPsk,
+        /// The reinit PSK the commit carries.
+        got: ResumptionPsk,
+    },
+    /// A [`ReInitInfo`](crate::group::ReInitInfo) was set with
+    /// [`MlsGroup::set_reinit_info`](crate::group::MlsGroup::set_reinit_info),
+    /// but the commit carries no PSK of usage `Reinit`.
+    #[cfg(feature = "virtual-clients-draft")]
+    #[error("The commit carries no reinit PSK, but a ReInitInfo is set.")]
+    ReInitPskMissing,
+    /// A sibling's commit through the shared leaf carries a PSK of usage
+    /// `Reinit`, but no [`ReInitInfo`](crate::group::ReInitInfo) was set with
+    /// [`MlsGroup::set_reinit_info`](crate::group::MlsGroup::set_reinit_info).
+    #[cfg(feature = "virtual-clients-draft")]
+    #[error("The sibling's commit carries a reinit PSK, but no ReInitInfo is set.")]
+    ReInitInfoMissing,
 }
 
 /// Create commit error
@@ -539,6 +564,36 @@ pub enum CreateCommitError {
     /// See [`MlsGroupStateError`] for more details.
     #[error(transparent)]
     GroupStateError(#[from] MlsGroupStateError),
+    /// A reinit commit was built for a group that is not at epoch 0.
+    #[error("A reinit commit can only be built at epoch 0 of the successor group.")]
+    ReInitEpochInvalid,
+    /// A reinit commit was built for a group whose protocol version, ciphersuite,
+    /// group_id or group_context extensions differ from the ReInit proposal's,
+    /// or with proposals that change the group_context extensions to differ
+    /// from the ReInit proposal's.
+    #[error("The group context differs from the ReInit proposal.")]
+    ReInitParameterMismatch,
+    /// [`CommitBuilder::reinit`](crate::group::CommitBuilder::reinit) was
+    /// called more than once on the same commit builder.
+    #[error("CommitBuilder::reinit was already called on this commit builder.")]
+    ReInitAlreadyAdded,
+}
+
+/// Error setting a [`ReInitInfo`](crate::group::ReInitInfo) with
+/// [`MlsGroup::set_reinit_info`](crate::group::MlsGroup::set_reinit_info).
+#[cfg(feature = "virtual-clients-draft")]
+#[derive(Error, Debug, PartialEq, Clone)]
+pub enum SetReInitInfoError<StorageError> {
+    /// The group is not at epoch 0.
+    #[error("The ReInitInfo can only be set at epoch 0 of the successor group.")]
+    EpochInvalid,
+    /// The group's protocol version, ciphersuite, group_id or group_context
+    /// extensions differ from the ReInit proposal's.
+    #[error("The group's parameters differ from the ReInit proposal.")]
+    ParameterMismatch,
+    /// Writing the reinit PSK to storage failed.
+    #[error("Error writing the reinit PSK to storage: {0}")]
+    StorageError(StorageError),
 }
 
 /// Stage commit error

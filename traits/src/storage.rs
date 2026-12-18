@@ -280,6 +280,15 @@ pub trait StorageProvider<const VERSION: u16>: MaybeSync {
         materials: &[(KeyPackageRef, RetainedKeyPackageMaterial)],
     ) -> impl Future<Output = Result<(), Self::Error>> + Send;
 
+    /// Writes the reinit resumption PSK, with its secret, of the group with the
+    /// given id. Overwrites a PSK already stored for the group.
+    #[cfg(feature = "virtual-clients-draft")]
+    fn write_reinit_psk<GroupId: traits::GroupId<VERSION>, ReInitPsk: traits::ReInitPsk<VERSION>>(
+        &self,
+        group_id: &GroupId,
+        reinit_psk: &ReInitPsk,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
     //
     //    ---   setters/writers/enqueuers for crypto objects  ---
     //
@@ -618,6 +627,14 @@ pub trait StorageProvider<const VERSION: u16>: MaybeSync {
         hash_ref: &KeyPackageRef,
     ) -> impl Future<Output = Result<Option<RetainedKeyPackageMaterial>, Self::Error>> + Send;
 
+    /// Returns the reinit resumption PSK of the group with the given id, or
+    /// `None` if none is stored.
+    #[cfg(feature = "virtual-clients-draft")]
+    fn reinit_psk<GroupId: traits::GroupId<VERSION>, ReInitPsk: traits::ReInitPsk<VERSION>>(
+        &self,
+        group_id: &GroupId,
+    ) -> impl Future<Output = Result<Option<ReInitPsk>, Self::Error>> + Send;
+
     //
     //     ---    deleters for group state    ---
     //
@@ -848,6 +865,14 @@ pub trait StorageProvider<const VERSION: u16>: MaybeSync {
         &self,
         hash_ref: &KeyPackageRef,
     ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
+    /// Deletes the reinit resumption PSK of the group with the given id. Does
+    /// nothing if none is stored.
+    #[cfg(feature = "virtual-clients-draft")]
+    fn delete_reinit_psk<GroupId: traits::GroupId<VERSION>>(
+        &self,
+        group_id: &GroupId,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
 }
 
 // base traits for keys and values
@@ -915,6 +940,8 @@ pub mod traits {
     pub trait VcOperationTree<const VERSION: u16>: Entity<VERSION> {}
     #[cfg(feature = "virtual-clients-draft")]
     pub trait RetainedKeyPackageMaterial<const VERSION: u16>: Entity<VERSION> {}
+    #[cfg(feature = "virtual-clients-draft")]
+    pub trait ReInitPsk<const VERSION: u16>: Entity<VERSION> {}
 
     // traits for types that implement both
     pub trait ProposalRef<const VERSION: u16>: Entity<VERSION> + Key<VERSION> {}

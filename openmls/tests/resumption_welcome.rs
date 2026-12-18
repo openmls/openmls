@@ -244,7 +244,7 @@ fn run_resumption_constellation_test<Provider: openmls::storage::OpenMlsProvider
             let (alice_y, bundle) = MlsGroup::builder()
                 .use_ratchet_tree_extension(true)
                 .number_of_resumption_psks(5)
-                .reinit(reinit_info)
+                .reinit(&reinit_info)
                 .build_reinit(
                     alice_provider,
                     &alice_signer,
