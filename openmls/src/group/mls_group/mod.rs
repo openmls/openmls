@@ -1487,10 +1487,11 @@ impl MlsGroup {
     async fn content_to_mls_message(
         &mut self,
         mls_auth_content: AuthenticatedContent,
+        wire_format: WireFormat,
         provider: &impl OpenMlsProvider,
     ) -> Result<HandshakeFramingOutput, LibraryError> {
-        let output = match self.configuration().wire_format_policy().outgoing() {
-            OutgoingWireFormatPolicy::AlwaysPlaintext => {
+        let output = match wire_format {
+            WireFormat::PublicMessage => {
                 let mut plaintext: PublicMessage = mls_auth_content.into();
                 // Set the membership tag only if the sender type is `Member`.
                 if plaintext.sender().is_member() {
@@ -1507,7 +1508,7 @@ impl MlsGroup {
                     confirmation: None,
                 }
             }
-            OutgoingWireFormatPolicy::AlwaysCiphertext => {
+            WireFormat::PrivateMessage => {
                 // A ciphertext-framed handshake message ties its confirmation
                 // to the epoch it was encrypted in, which is the current epoch
                 // at framing time, before a commit is merged.
@@ -1531,6 +1532,9 @@ impl MlsGroup {
                         generation_id: encryption_output.generation_id,
                     }),
                 }
+            }
+            _ => {
+                return Err(LibraryError::custom("Invalid wire format passed to content_to_mls_message"))
             }
         };
         Ok(output)
