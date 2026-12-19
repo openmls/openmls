@@ -50,13 +50,13 @@ use sqlx::SqliteConnection;
 use tokio::sync::Mutex;
 
 pub use crate::codec::Codec;
-use crate::migrator::MigratorWrapper;
 
 mod codec;
 mod group_data;
-mod migrator;
 mod storage_provider;
 mod wrappers;
+
+const MIGRATIONS_TABLE: &str = "_openmls_sqlx_migrations";
 
 /// [`SqliteStorageProvider`] implements the
 /// [`StorageProvider`](openmls_traits::storage::StorageProvider) trait and can
@@ -84,10 +84,13 @@ impl<'a, C: Codec> SqliteStorageProvider<'a, C> {
     /// migration support.
     pub async fn run_migrations(&mut self) -> Result<(), sqlx::migrate::MigrateError> {
         let connection = self.connection.get_mut();
-        sqlx::migrate!("./migrations")
-            .run_direct(&mut MigratorWrapper(connection))
-            .await?;
-        Ok(())
+        let mut migrator = sqlx::migrate!("./migrations");
+
+        // This is the table name used by every released version of this
+        // provider. Changing it would make SQLx lose the existing migration
+        // history and attempt to apply migrations a second time.
+        migrator.dangerous_set_table_name(MIGRATIONS_TABLE);
+        migrator.run(&mut **connection).await
     }
 
     fn wrap_storable_group_id_ref<'b, GroupId: Key<CURRENT_VERSION>>(
