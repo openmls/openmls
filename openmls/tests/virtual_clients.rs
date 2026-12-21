@@ -7,12 +7,14 @@ use openmls::{
     credentials::NewSignerBundle,
     extensions::{
         AppDataDictionary, AppDataDictionaryExtension, Extension, ExtensionType, Extensions,
+        RequiredCapabilitiesExtension,
     },
     framing::errors::{MessageDecryptionError, SecretTreeError},
     group::{
         AppDataUpdates, ConfirmMessageError, GroupEpoch, GroupId, MlsGroup, MlsGroupCreateConfig,
-        MlsGroupJoinConfig, Propose, StageCommitError, StagedVcExternalCommitJoin, StagedWelcome,
-        VcDerivationEpochDeletion, VcDerivationEpochRetentionPolicy, VcExternalCommitJoinError,
+        MlsGroupJoinConfig, Propose, ReInitInfo, SetReInitInfoError, StageCommitError,
+        StagedVcExternalCommitJoin, StagedWelcome, VcDerivationEpochDeletion,
+        VcDerivationEpochRetentionPolicy, VcExternalCommitJoinError,
         MIXED_CIPHERTEXT_WIRE_FORMAT_POLICY, PURE_CIPHERTEXT_WIRE_FORMAT_POLICY,
         PURE_PLAINTEXT_WIRE_FORMAT_POLICY,
     },
@@ -26,14 +28,14 @@ use openmls::{
     prelude::{
         test_utils::new_credential, ApplyAppDataUpdateError, Capabilities, CredentialType,
         LeafNode, LeafNodeParameters, ProcessMessageError, ProcessedMessageContent,
-        ProposalOrRefType, ProposalType, ProtocolMessage, SenderRatchetConfiguration,
-        ValidationError,
+        ProposalOrRefType, ProposalType, ProtocolMessage, ProtocolVersion, ReInitProposal,
+        ResumptionPsk, ResumptionPskUsage, SenderRatchetConfiguration, ValidationError,
     },
 };
 use openmls_basic_credential::SignatureKeyPair;
 use openmls_rust_crypto::OpenMlsRustCrypto;
 use openmls_test::openmls_test;
-use openmls_traits::storage::StorageProvider as _;
+use openmls_traits::storage::{StorageProvider as _, CURRENT_VERSION};
 use openmls_traits::OpenMlsProvider;
 use std::time::{Duration, SystemTime};
 use tls_codec::Serialize as _;
@@ -7690,4 +7692,719 @@ fn manual_wall_clock_deletion_of_derivation_epochs() {
         .expect("delete derivation epochs beyond the cap");
     assert_eq!(result.deleted, vec![third_epoch]);
     assert_eq!(newest_epoch(&emulator, &provider), fourth_epoch);
+}
+
+struct VcReInit<P: OpenMlsProvider> {
+    alice_b_provider: P,
+    alice_a_successor: MlsGroup,
+    alice_b_successor: MlsGroup,
+    bob_successor: Option<MlsGroup>,
+    alice_b_reinit_info: ReInitInfo,
+    first_commit: openmls::prelude::MlsMessageOut,
+}
+
+enum FirstCommit {
+    ReInit,
+    ReInitWithAppDataUpdate,
+    WithoutReInitPsk,
+}
+
+fn vc_reinit<P: OpenMlsProvider + Default>(
+    ciphersuite: openmls_traits::types::Ciphersuite,
+    first_commit: FirstCommit,
+) -> VcReInit<P> {
+    let alice_a_provider = P::default();
+    let alice_b_provider = P::default();
+    let bob_provider = P::default();
+
+    let (emulator_a, _emulator_a_signer, _emulator_b, _emulator_b_signer) =
+        sibling_emulation_group(ciphersuite, &alice_a_provider, &alice_b_provider);
+    let epoch_id = newest_epoch(&emulator_a, &alice_a_provider);
+    let (vc_signer, vc_credential) =
+        shared_vc_identity(ciphersuite, &alice_a_provider, &alice_b_provider);
+    let (bob_credential, bob_signer) =
+        new_credential(&bob_provider, b"Bob", ciphersuite.signature_algorithm());
+    let bob_key_package = || {
+        KeyPackage::builder()
+            .key_package_extensions(Extensions::empty())
+            .leaf_node_capabilities(vc_app_data_update_capabilities(ciphersuite))
+            .build(
+                ciphersuite,
+                &bob_provider,
+                &bob_signer,
+                bob_credential.clone(),
+            )
+            .expect("bob KP build")
+            .key_package()
+            .to_owned()
+    };
+
+    // === Old group of the virtual client and Bob ===
+    let mut alice_a_old = create_vc_group(
+        ciphersuite,
+        &alice_a_provider,
+        &vc_signer,
+        vc_credential.clone(),
+        &emulator_a,
+    );
+    let mut alice_b_old = MlsGroup::vc_join_at_creation(
+        &alice_b_provider,
+        &vc_join_config(),
+        export_verifiable_group_info(&alice_a_old, &alice_a_provider, &vc_signer, true),
+        None,
+        epoch_id.clone(),
+    )
+    .expect("alice_b reconstructs the old group");
+    let add_bob = alice_a_old
+        .commit_builder()
+        .propose_adds([bob_key_package()])
+        .vc_emulation(
+            alice_a_provider.crypto(),
+            alice_a_provider.storage(),
+            emulator_a.group_id(),
+        )
+        .expect("vc emulation")
+        .load_psks(alice_a_provider.storage())
+        .expect("load psks")
+        .build(alice_a_provider.crypto(), &vc_signer, |_| true)
+        .expect("build add commit")
+        .stage_commit(&alice_a_provider)
+        .expect("stage add commit");
+    alice_a_old
+        .merge_pending_commit(&alice_a_provider)
+        .expect("alice_a merge add");
+    process_and_merge_commit(
+        &mut alice_b_old,
+        &alice_b_provider,
+        add_bob.commit().clone(),
+    );
+    let mut bob_old = StagedWelcome::new_from_welcome(
+        &bob_provider,
+        &vc_join_config(),
+        add_bob.into_welcome().expect("welcome"),
+        None,
+    )
+    .and_then(|staged| staged.into_group(&bob_provider))
+    .expect("bob joins the old group");
+
+    // === alice_a commits a ReInit, which all members process ===
+    // A first commit of `CommitBuilder::reinit` must keep the group context
+    // extensions of the ReInit proposal, so its AppDataUpdate sets the value
+    // the proposal's dictionary already holds.
+    let successor_extensions = match first_commit {
+        FirstCommit::ReInit | FirstCommit::WithoutReInitPsk => Extensions::empty(),
+        FirstCommit::ReInitWithAppDataUpdate => {
+            let mut dictionary = AppDataDictionary::new();
+            dictionary.insert(APP_DATA_COMPONENT_ID, APP_DATA_DICT_VALUE.to_vec());
+            Extensions::from_vec(vec![
+                Extension::RequiredCapabilities(RequiredCapabilitiesExtension::new(
+                    &[ExtensionType::AppDataDictionary],
+                    &[ProposalType::AppDataUpdate],
+                    &[],
+                )),
+                Extension::AppDataDictionary(AppDataDictionaryExtension::new(dictionary)),
+            ])
+            .expect("successor extensions")
+        }
+    };
+    let reinit_proposal = ReInitProposal::new(
+        GroupId::from_slice(b"VcReInitSuccessor"),
+        ProtocolVersion::Mls10,
+        ciphersuite,
+        successor_extensions,
+    );
+    let reinit_commit = alice_a_old
+        .commit_builder()
+        .add_proposal(Proposal::re_init(reinit_proposal.clone()))
+        .vc_emulation(
+            alice_a_provider.crypto(),
+            alice_a_provider.storage(),
+            emulator_a.group_id(),
+        )
+        .expect("vc emulation")
+        .load_psks(alice_a_provider.storage())
+        .expect("load psks")
+        .build(alice_a_provider.crypto(), &vc_signer, |_| true)
+        .expect("build reinit commit")
+        .stage_commit(&alice_a_provider)
+        .expect("stage reinit commit")
+        .into_commit();
+    alice_a_old
+        .merge_pending_commit(&alice_a_provider)
+        .expect("alice_a merge reinit");
+    process_and_merge_commit(&mut alice_b_old, &alice_b_provider, reinit_commit.clone());
+    process_and_merge_commit(&mut bob_old, &bob_provider, reinit_commit);
+
+    // === alice_a creates the successor and its first commit ===
+    let alice_a_reinit_info = alice_a_old
+        .reinit_info(reinit_proposal.clone())
+        .expect("alice_a reinit info");
+    let successor_builder = MlsGroup::builder()
+        .with_wire_format_policy(PURE_PLAINTEXT_WIRE_FORMAT_POLICY)
+        .use_ratchet_tree_extension(true)
+        .with_capabilities(vc_app_data_update_capabilities(ciphersuite))
+        .with_leaf_node_extensions(vc_leaf_extensions())
+        .expect("attach leaf-node extensions")
+        .vc_emulation(emulator_a.group_id())
+        .reinit(&alice_a_reinit_info);
+    let (mut alice_a_successor, bundle) = match first_commit {
+        FirstCommit::ReInit => successor_builder
+            .build_reinit(
+                &alice_a_provider,
+                &vc_signer,
+                vc_credential,
+                [bob_key_package()],
+            )
+            .expect("alice_a re-inits"),
+        FirstCommit::ReInitWithAppDataUpdate => {
+            let mut group = successor_builder
+                .build_group(&alice_a_provider, &vc_signer, vc_credential)
+                .expect("alice_a creates the successor");
+            let mut stage = group
+                .commit_builder()
+                .reinit(alice_a_provider.crypto(), &alice_a_reinit_info)
+                .expect("add the reinit PSK")
+                .propose_adds([bob_key_package()])
+                .add_proposal(Proposal::AppDataUpdate(Box::new(
+                    AppDataUpdateProposal::update(APP_DATA_COMPONENT_ID, APP_DATA_PROPOSAL_PAYLOAD),
+                )))
+                .vc_emulation(
+                    alice_a_provider.crypto(),
+                    alice_a_provider.storage(),
+                    emulator_a.group_id(),
+                )
+                .expect("vc emulation")
+                .load_psks(alice_a_provider.storage())
+                .expect("load psks");
+            let mut updater = stage.app_data_dictionary_updater();
+            updater.set(ComponentData::from_parts(
+                APP_DATA_COMPONENT_ID,
+                APP_DATA_DICT_VALUE.to_vec().into(),
+            ));
+            stage.with_app_data_dictionary_updates(updater.changes());
+            let bundle = stage
+                .build(alice_a_provider.crypto(), &vc_signer, |_| true)
+                .expect("build first commit")
+                .stage_commit(&alice_a_provider)
+                .expect("stage first commit");
+            (group, bundle)
+        }
+        FirstCommit::WithoutReInitPsk => {
+            let mut group = successor_builder
+                .build_group(&alice_a_provider, &vc_signer, vc_credential)
+                .expect("alice_a creates the successor");
+            let bundle = group
+                .commit_builder()
+                .force_self_update(true)
+                .vc_emulation(
+                    alice_a_provider.crypto(),
+                    alice_a_provider.storage(),
+                    emulator_a.group_id(),
+                )
+                .expect("vc emulation")
+                .load_psks(alice_a_provider.storage())
+                .expect("load psks")
+                .build(alice_a_provider.crypto(), &vc_signer, |_| true)
+                .expect("build first commit")
+                .stage_commit(&alice_a_provider)
+                .expect("stage first commit");
+            (group, bundle)
+        }
+    };
+    let successor_group_info =
+        export_verifiable_group_info(&alice_a_successor, &alice_a_provider, &vc_signer, true);
+    alice_a_successor
+        .merge_pending_commit(&alice_a_provider)
+        .expect("alice_a merge first commit");
+    let first_commit = bundle.commit().clone();
+
+    // === alice_b reconstructs epoch 0 of the successor ===
+    let alice_b_successor = MlsGroup::vc_join_at_creation(
+        &alice_b_provider,
+        &vc_join_config(),
+        successor_group_info,
+        None,
+        epoch_id,
+    )
+    .expect("alice_b reconstructs the successor");
+    assert_eq!(alice_b_successor.epoch(), GroupEpoch::from(0));
+
+    // === Bob joins through the resuming Welcome ===
+    let bob_successor = bundle.into_welcome().map(|welcome| {
+        StagedWelcome::build_from_reinit(
+            &bob_provider,
+            &vc_join_config(),
+            welcome,
+            bob_old
+                .reinit_info(reinit_proposal.clone())
+                .expect("bob reinit info"),
+        )
+        .expect("bob processes the resuming welcome")
+        .build()
+        .expect("bob builds the join")
+        .into_group(&bob_provider)
+        .expect("bob joins the successor")
+    });
+
+    VcReInit {
+        alice_b_reinit_info: alice_b_old
+            .reinit_info(reinit_proposal)
+            .expect("alice_b reinit info"),
+        alice_b_provider,
+        alice_a_successor,
+        alice_b_successor,
+        bob_successor,
+        first_commit,
+    }
+}
+
+fn reinit_info_of_own_group<P: OpenMlsProvider + Default>(
+    ciphersuite: openmls_traits::types::Ciphersuite,
+    group_id: GroupId,
+    final_epoch: GroupEpoch,
+    reinit_proposal: &ReInitProposal,
+) -> ReInitInfo {
+    let provider = P::default();
+    let (credential, signer) =
+        new_credential(&provider, b"Other", ciphersuite.signature_algorithm());
+    let mut group = MlsGroup::builder()
+        .with_group_id(group_id)
+        .ciphersuite(ciphersuite)
+        .build(&provider, &signer, credential)
+        .expect("create group");
+    while group.epoch().as_u64() + 1 < final_epoch.as_u64() {
+        group
+            .self_update(&provider, &signer, LeafNodeParameters::default())
+            .expect("self-update");
+        group
+            .merge_pending_commit(&provider)
+            .expect("merge self-update");
+    }
+    group
+        .commit_builder()
+        .add_proposal(Proposal::re_init(reinit_proposal.clone()))
+        .load_psks(provider.storage())
+        .expect("load psks")
+        .build(provider.crypto(), &signer, |_| true)
+        .expect("build reinit commit")
+        .stage_commit(&provider)
+        .expect("stage reinit commit");
+    group
+        .merge_pending_commit(&provider)
+        .expect("merge reinit commit");
+    assert_eq!(group.epoch(), final_epoch);
+    group
+        .reinit_info(reinit_proposal.clone())
+        .expect("reinit info")
+}
+
+#[openmls_test]
+fn vc_sibling_follows_reinit_with_reinit_info() {
+    let VcReInit {
+        alice_b_provider,
+        alice_a_successor,
+        mut alice_b_successor,
+        bob_successor,
+        alice_b_reinit_info,
+        first_commit,
+    } = vc_reinit::<Provider>(ciphersuite, FirstCommit::ReInit);
+
+    let creation_leaf = alice_b_successor.own_leaf_node().expect("own leaf").clone();
+    alice_b_successor
+        .set_reinit_info(alice_b_provider.storage(), &alice_b_reinit_info)
+        .expect("set reinit info");
+    process_and_merge_commit(&mut alice_b_successor, &alice_b_provider, first_commit);
+
+    // The first commit is a virtual-client commit that replaces the shared
+    // leaf, and alice_b derived the new leaf's keys.
+    assert_ne!(
+        alice_b_successor.own_leaf_node().expect("own leaf"),
+        &creation_leaf
+    );
+    assert_eq!(alice_a_successor.epoch(), GroupEpoch::from(1));
+    assert_eq!(alice_b_successor.epoch(), GroupEpoch::from(1));
+    assert_eq!(
+        alice_b_successor.own_leaf_index(),
+        alice_a_successor.own_leaf_index()
+    );
+    assert_eq!(
+        alice_b_successor.epoch_authenticator(),
+        alice_a_successor.epoch_authenticator()
+    );
+    assert_eq!(
+        bob_successor
+            .expect("bob joined the successor")
+            .epoch_authenticator(),
+        alice_a_successor.epoch_authenticator()
+    );
+}
+
+fn process_first_commit_error<P: openmls::storage::OpenMlsProvider>(
+    group: &mut MlsGroup,
+    provider: &P,
+    first_commit: &openmls::prelude::MlsMessageOut,
+) -> ProcessMessageError<P::StorageError> {
+    let error = group
+        .process_message(
+            provider,
+            first_commit.clone().into_protocol_message().unwrap(),
+        )
+        .expect_err("processing the first commit fails");
+    assert_eq!(group.epoch(), GroupEpoch::from(0));
+    error
+}
+
+#[openmls_test]
+fn vc_sibling_rejects_reinit_info_of_other_group_or_epoch_and_retries() {
+    let reinit_psk = |info: &ReInitInfo| {
+        ResumptionPsk::new(
+            ResumptionPskUsage::Reinit,
+            info.old_group_id().clone(),
+            info.old_group_epoch(),
+        )
+    };
+    let VcReInit {
+        alice_b_provider,
+        alice_a_successor,
+        mut alice_b_successor,
+        alice_b_reinit_info,
+        first_commit,
+        ..
+    } = vc_reinit::<Provider>(ciphersuite, FirstCommit::ReInit);
+
+    let other_group = (
+        GroupId::from_slice(b"OtherOldGroup"),
+        alice_b_reinit_info.old_group_epoch(),
+    );
+    let other_epoch = (
+        alice_b_reinit_info.old_group_id().clone(),
+        GroupEpoch::from(alice_b_reinit_info.old_group_epoch().as_u64() + 1),
+    );
+    for (old_group_id, old_group_epoch) in [other_group, other_epoch] {
+        let wrong_info = reinit_info_of_own_group::<Provider>(
+            ciphersuite,
+            old_group_id,
+            old_group_epoch,
+            alice_b_reinit_info.proposal(),
+        );
+        alice_b_successor
+            .set_reinit_info(alice_b_provider.storage(), &wrong_info)
+            .expect("set reinit info");
+        assert_eq!(
+            process_first_commit_error(&mut alice_b_successor, &alice_b_provider, &first_commit),
+            ProcessMessageError::InvalidCommit(StageCommitError::ReInitPskMismatch {
+                expected: reinit_psk(&wrong_info),
+                got: reinit_psk(&alice_b_reinit_info),
+            })
+        );
+    }
+
+    // The failed attempts didn't consume the commit's operation secret.
+    alice_b_successor
+        .set_reinit_info(alice_b_provider.storage(), &alice_b_reinit_info)
+        .expect("set reinit info");
+    process_and_merge_commit(&mut alice_b_successor, &alice_b_provider, first_commit);
+    assert_eq!(
+        alice_b_successor.epoch_authenticator(),
+        alice_a_successor.epoch_authenticator()
+    );
+}
+
+#[openmls_test]
+fn vc_sibling_without_reinit_info_fails_and_retries() {
+    let VcReInit {
+        alice_b_provider,
+        alice_a_successor,
+        mut alice_b_successor,
+        alice_b_reinit_info,
+        first_commit,
+        ..
+    } = vc_reinit::<Provider>(ciphersuite, FirstCommit::ReInit);
+
+    assert_eq!(
+        process_first_commit_error(&mut alice_b_successor, &alice_b_provider, &first_commit),
+        ProcessMessageError::InvalidCommit(StageCommitError::ReInitInfoMissing)
+    );
+
+    alice_b_successor
+        .set_reinit_info(alice_b_provider.storage(), &alice_b_reinit_info)
+        .expect("set reinit info");
+    process_and_merge_commit(&mut alice_b_successor, &alice_b_provider, first_commit);
+    assert_eq!(
+        alice_b_successor.epoch_authenticator(),
+        alice_a_successor.epoch_authenticator()
+    );
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct StoredReInitPsk(serde_json::Value);
+impl openmls_traits::storage::Entity<CURRENT_VERSION> for StoredReInitPsk {}
+impl openmls_traits::storage::traits::ReInitPsk<CURRENT_VERSION> for StoredReInitPsk {}
+
+fn reinit_psk_is_stored<P: OpenMlsProvider>(provider: &P, group_id: &GroupId) -> bool {
+    provider
+        .storage()
+        .reinit_psk::<_, StoredReInitPsk>(group_id)
+        .expect("read the reinit PSK")
+        .is_some()
+}
+
+#[openmls_test]
+fn vc_sibling_keeps_reinit_info_across_reloading_the_group_until_merge() {
+    let VcReInit {
+        alice_b_provider,
+        alice_a_successor,
+        alice_b_successor,
+        alice_b_reinit_info,
+        first_commit,
+        ..
+    } = vc_reinit::<Provider>(ciphersuite, FirstCommit::ReInit);
+    alice_b_successor
+        .set_reinit_info(alice_b_provider.storage(), &alice_b_reinit_info)
+        .expect("set reinit info");
+
+    let mut alice_b_successor =
+        MlsGroup::load(alice_b_provider.storage(), alice_b_successor.group_id())
+            .expect("load the successor")
+            .expect("the successor is in storage");
+    process_and_merge_commit(&mut alice_b_successor, &alice_b_provider, first_commit);
+    assert_eq!(
+        alice_b_successor.epoch_authenticator(),
+        alice_a_successor.epoch_authenticator()
+    );
+    assert!(!reinit_psk_is_stored(
+        &alice_b_provider,
+        alice_b_successor.group_id()
+    ));
+}
+
+#[openmls_test]
+fn vc_sibling_deleting_the_group_deletes_reinit_info() {
+    let VcReInit {
+        alice_b_provider,
+        mut alice_b_successor,
+        alice_b_reinit_info,
+        ..
+    } = vc_reinit::<Provider>(ciphersuite, FirstCommit::ReInit);
+    alice_b_successor
+        .set_reinit_info(alice_b_provider.storage(), &alice_b_reinit_info)
+        .expect("set reinit info");
+    assert!(reinit_psk_is_stored(
+        &alice_b_provider,
+        alice_b_successor.group_id()
+    ));
+
+    alice_b_successor
+        .delete(alice_b_provider.storage())
+        .expect("delete the successor");
+    assert!(!reinit_psk_is_stored(
+        &alice_b_provider,
+        alice_b_successor.group_id()
+    ));
+}
+
+#[openmls_test]
+fn vc_sibling_replacing_the_group_deletes_reinit_info() {
+    let VcReInit {
+        alice_b_provider,
+        alice_b_successor,
+        alice_b_reinit_info,
+        ..
+    } = vc_reinit::<Provider>(ciphersuite, FirstCommit::ReInit);
+    alice_b_successor
+        .set_reinit_info(alice_b_provider.storage(), &alice_b_reinit_info)
+        .expect("set reinit info");
+
+    let (credential, signer) = new_credential(
+        &alice_b_provider,
+        b"Replacement",
+        ciphersuite.signature_algorithm(),
+    );
+    MlsGroup::builder()
+        .ciphersuite(ciphersuite)
+        .with_group_id(alice_b_successor.group_id().clone())
+        .replace_old_group()
+        .build(&alice_b_provider, &signer, credential)
+        .expect("replace the successor");
+    assert!(!reinit_psk_is_stored(
+        &alice_b_provider,
+        alice_b_successor.group_id()
+    ));
+}
+
+#[openmls_test]
+fn vc_sibling_resolves_app_data_update_in_first_commit_with_stored_reinit_info() {
+    let VcReInit {
+        alice_b_provider,
+        alice_a_successor,
+        alice_b_successor,
+        bob_successor,
+        alice_b_reinit_info,
+        first_commit,
+    } = vc_reinit::<Provider>(ciphersuite, FirstCommit::ReInitWithAppDataUpdate);
+    alice_b_successor
+        .set_reinit_info(alice_b_provider.storage(), &alice_b_reinit_info)
+        .expect("set reinit info");
+
+    let mut alice_b_successor =
+        MlsGroup::load(alice_b_provider.storage(), alice_b_successor.group_id())
+            .expect("load the successor")
+            .expect("the successor is in storage");
+    resolve_and_merge_app_data_commit(
+        &mut alice_b_successor,
+        &alice_b_provider,
+        first_commit.into_protocol_message().unwrap(),
+    );
+    assert_eq!(
+        alice_b_successor.epoch_authenticator(),
+        alice_a_successor.epoch_authenticator()
+    );
+    assert_eq!(
+        bob_successor
+            .expect("bob joined the successor")
+            .epoch_authenticator(),
+        alice_a_successor.epoch_authenticator()
+    );
+    assert!(!reinit_psk_is_stored(
+        &alice_b_provider,
+        alice_b_successor.group_id()
+    ));
+}
+
+#[openmls_test]
+fn vc_sibling_with_reinit_info_rejects_first_commit_without_reinit_psk() {
+    let VcReInit {
+        alice_b_provider,
+        mut alice_b_successor,
+        alice_b_reinit_info,
+        first_commit,
+        ..
+    } = vc_reinit::<Provider>(ciphersuite, FirstCommit::WithoutReInitPsk);
+
+    alice_b_successor
+        .set_reinit_info(alice_b_provider.storage(), &alice_b_reinit_info)
+        .expect("set reinit info");
+    assert_eq!(
+        process_first_commit_error(&mut alice_b_successor, &alice_b_provider, &first_commit),
+        ProcessMessageError::InvalidCommit(StageCommitError::ReInitPskMissing)
+    );
+}
+
+#[openmls_test]
+fn set_reinit_info_rejects_groups_other_than_the_epoch_zero_successor() {
+    let VcReInit {
+        alice_a_successor: successor_at_epoch_one,
+        alice_b_reinit_info,
+        ..
+    } = vc_reinit::<Provider>(ciphersuite, FirstCommit::ReInit);
+    let provider = Provider::default();
+    assert_eq!(
+        successor_at_epoch_one.set_reinit_info(provider.storage(), &alice_b_reinit_info),
+        Err(SetReInitInfoError::EpochInvalid)
+    );
+    assert!(!reinit_psk_is_stored(
+        &provider,
+        successor_at_epoch_one.group_id()
+    ));
+
+    let (credential, signer) =
+        new_credential(&provider, b"Other", ciphersuite.signature_algorithm());
+    let unrelated_group = MlsGroup::builder()
+        .ciphersuite(ciphersuite)
+        .build(&provider, &signer, credential)
+        .expect("create group");
+    assert_eq!(
+        unrelated_group.set_reinit_info(provider.storage(), &alice_b_reinit_info),
+        Err(SetReInitInfoError::ParameterMismatch)
+    );
+    assert!(!reinit_psk_is_stored(&provider, unrelated_group.group_id()));
+}
+
+#[openmls_test]
+fn vc_sibling_external_commit_join_at_epoch_zero_ignores_stored_reinit_psk() {
+    let alice_provider = Provider::default();
+    let charly_a_provider = Provider::default();
+    let charly_b_provider = Provider::default();
+
+    let (alice_credential, alice_signer) =
+        new_credential(&alice_provider, b"Alice", ciphersuite.signature_algorithm());
+    let alice_main = new_vc_main_group(
+        ciphersuite,
+        &alice_provider,
+        &alice_signer,
+        alice_credential,
+    );
+    let (emulator_a, _emulator_a_signer, _emulator_b, _emulator_b_signer) =
+        sibling_emulation_group(ciphersuite, &charly_a_provider, &charly_b_provider);
+    let epoch_id = newest_epoch(&emulator_a, &charly_a_provider);
+    let (vc_signer, vc_credential) =
+        shared_vc_identity(ciphersuite, &charly_a_provider, &charly_b_provider);
+
+    let (charly_a_main, bundle) = MlsGroup::external_commit_builder()
+        .with_config(vc_join_config())
+        .build_group(
+            &charly_a_provider,
+            export_verifiable_group_info(&alice_main, &alice_provider, &alice_signer, true),
+            vc_credential,
+        )
+        .expect("build_group charly_a")
+        .leaf_node_parameters(
+            LeafNodeParameters::builder()
+                .with_capabilities(vc_capabilities(ciphersuite))
+                .with_extensions(vc_leaf_extensions())
+                .build(),
+        )
+        .vc_emulation(
+            charly_a_provider.crypto(),
+            charly_a_provider.storage(),
+            emulator_a.group_id(),
+        )
+        .expect("vc emulation charly_a")
+        .load_psks(charly_a_provider.storage())
+        .expect("load psks")
+        .build(charly_a_provider.crypto(), &vc_signer, |_| true)
+        .expect("build external commit charly_a")
+        .finalize(&charly_a_provider)
+        .expect("finalize charly_a join");
+
+    // charly_b holds a reinit PSK under the group's ID from a group instance
+    // the join replaces.
+    let VcReInit {
+        alice_b_provider: other_provider,
+        alice_b_successor: other_successor,
+        alice_b_reinit_info: other_reinit_info,
+        ..
+    } = vc_reinit::<Provider>(ciphersuite, FirstCommit::ReInit);
+    other_successor
+        .set_reinit_info(other_provider.storage(), &other_reinit_info)
+        .expect("set reinit info");
+    let reinit_psk: StoredReInitPsk = other_provider
+        .storage()
+        .reinit_psk(other_successor.group_id())
+        .expect("read the reinit PSK")
+        .expect("the reinit PSK is stored");
+    charly_b_provider
+        .storage()
+        .write_reinit_psk(alice_main.group_id(), &reinit_psk)
+        .expect("write the reinit PSK");
+
+    let charly_b_main = MlsGroup::vc_external_commit_join_builder()
+        .with_config(vc_join_config())
+        .process_commit(
+            &charly_b_provider,
+            export_verifiable_group_info(&alice_main, &alice_provider, &alice_signer, true),
+            bundle.into_commit().into_protocol_message().unwrap(),
+            epoch_id,
+        )
+        .expect("process charly_a's external commit")
+        .into_group(&charly_b_provider)
+        .expect("charly_b joins");
+    assert_eq!(
+        charly_b_main.epoch_authenticator(),
+        charly_a_main.epoch_authenticator()
+    );
+    assert!(!reinit_psk_is_stored(
+        &charly_b_provider,
+        alice_main.group_id()
+    ));
 }

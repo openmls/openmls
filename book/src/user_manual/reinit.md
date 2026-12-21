@@ -75,6 +75,36 @@ seeding only a single successor from a suspended group:
 {{#include ../../../openmls/tests/book_code.rs:reinit_successor}}
 ```
 
+### Adding other proposals to the first commit
+
+`build_reinit` creates a first commit that carries only the Adds and,
+optionally, a path. To add other proposals to that commit, such as PreSharedKey
+or AppDataUpdate proposals, create the successor and its first commit in two
+steps. [`ReInitGroupBuilder::build_group`](https://docs.rs/openmls/latest/openmls/group/struct.ReInitGroupBuilder.html)
+creates the successor without a commit. Then
+[`CommitBuilder::reinit`](https://docs.rs/openmls/latest/openmls/group/struct.CommitBuilder.html),
+called with the same `ReInitInfo`, makes the commit the successor's first
+commit. Call it before `load_psks`, then add the other proposals and finish the
+commit as any other:
+
+```rust,no_run,noplayground
+{{#include ../../../openmls/tests/book_code.rs:reinit_successor_two_step}}
+```
+
+The first commit must leave the group context extensions as the ReInit
+proposal states them ([RFC 9420 §11.2]). Otherwise `build` fails with
+`CreateCommitError::ReInitParameterMismatch`. An AppDataUpdate in the first
+commit must therefore set the app data dictionary to the value in the ReInit
+proposal's extensions.
+
+With [virtual clients](../virtual_clients.md), a sibling emulator client of the
+committer reaches the successor through `MlsGroup::vc_join_at_creation`
+instead of a Welcome. Before it processes the first commit, it passes its
+`ReInitInfo` to `MlsGroup::set_reinit_info`. The info is stored with the group,
+so it survives loading the group again. If processing fails because the info is
+missing or doesn't match the commit, call `set_reinit_info` with the right info
+and process the commit again.
+
 ## Joining the successor group
 
 The other members then join the successor group from the Welcome with

@@ -2165,7 +2165,7 @@ fn reinit_group() {
     let (mut alice_successor, bundle) = MlsGroup::builder()
         .use_ratchet_tree_extension(true)
         .number_of_resumption_psks(5)
-        .reinit(alice_reinit_info)
+        .reinit(&alice_reinit_info)
         .build_reinit(
             alice_provider,
             &alice_signer,
@@ -2202,6 +2202,167 @@ fn reinit_group() {
     // represents the same members as `bob_reinit_info.member_credentials()`.
     let bob_successor = bob_staged_welcome.into_group(bob_provider).unwrap();
     // ANCHOR_END: reinit_join
+
+    assert_eq!(
+        alice_successor.confirmation_tag(),
+        bob_successor.confirmation_tag()
+    );
+}
+
+#[openmls_test]
+fn reinit_group_two_step() {
+    let alice_provider = &Provider::default();
+    let bob_provider = &Provider::default();
+
+    let create_config = MlsGroupCreateConfig::builder()
+        .ciphersuite(ciphersuite)
+        .use_ratchet_tree_extension(true)
+        .build();
+
+    let (alice_credential_with_key, alice_signer) = generate_credential(
+        b"Alice".to_vec(),
+        ciphersuite.signature_algorithm(),
+        alice_provider,
+    );
+    let (bob_credential_with_key, bob_signer) = generate_credential(
+        b"Bob".to_vec(),
+        ciphersuite.signature_algorithm(),
+        bob_provider,
+    );
+
+    let bob_key_package = generate_key_package(
+        ciphersuite,
+        bob_credential_with_key.clone(),
+        Extensions::empty(),
+        bob_provider,
+        &bob_signer,
+    );
+
+    let mut alice_group = MlsGroup::new(
+        alice_provider,
+        &alice_signer,
+        &create_config,
+        alice_credential_with_key.clone(),
+    )
+    .unwrap();
+    let (_, welcome, _) = alice_group
+        .add_members(
+            alice_provider,
+            &alice_signer,
+            &[bob_key_package.key_package().clone()],
+        )
+        .unwrap();
+    alice_group.merge_pending_commit(alice_provider).unwrap();
+    let mut bob_group = StagedWelcome::new_from_welcome(
+        bob_provider,
+        create_config.join_config(),
+        welcome.into_welcome().unwrap(),
+        None,
+    )
+    .unwrap()
+    .into_group(bob_provider)
+    .unwrap();
+
+    let reinit_proposal = ReInitProposal::new(
+        GroupId::random(alice_provider.crypto()),
+        ProtocolVersion::Mls10,
+        ciphersuite,
+        Extensions::empty(),
+    );
+    let commit_message = alice_group
+        .commit_builder()
+        .add_proposal(Proposal::ReInit(Box::new(reinit_proposal.clone())))
+        .load_psks(alice_provider.storage())
+        .unwrap()
+        .build(alice_provider.crypto(), &alice_signer, |_| true)
+        .unwrap()
+        .stage_commit(alice_provider)
+        .unwrap()
+        .into_commit();
+    alice_group.merge_pending_commit(alice_provider).unwrap();
+    let processed = bob_group
+        .process_message(
+            bob_provider,
+            commit_message.into_protocol_message().unwrap(),
+        )
+        .unwrap();
+    let ProcessedMessageContent::StagedCommitMessage(staged) = processed.into_content() else {
+        panic!("expected a staged commit message")
+    };
+    bob_group
+        .merge_staged_commit(bob_provider, *staged)
+        .unwrap();
+
+    let alice_reinit_info = alice_group.reinit_info(reinit_proposal.clone()).unwrap();
+    let bob_reinit_info = bob_group.reinit_info(reinit_proposal).unwrap();
+
+    // Both know an external PSK that Alice mixes into the successor's first commit.
+    let external_psk_id = PreSharedKeyId::new(
+        ciphersuite,
+        alice_provider.crypto(),
+        Psk::External(ExternalPsk::new(b"external psk".to_vec())),
+    )
+    .unwrap();
+    let external_psk_value = [7u8; 32];
+    external_psk_id
+        .store(alice_provider, &external_psk_value)
+        .unwrap();
+    external_psk_id
+        .store(bob_provider, &external_psk_value)
+        .unwrap();
+
+    let bob_new_key_package = generate_key_package(
+        ciphersuite,
+        bob_credential_with_key,
+        Extensions::empty(),
+        bob_provider,
+        &bob_signer,
+    );
+
+    // ANCHOR: reinit_successor_two_step
+    // Alice creates the successor group at epoch 0, without a commit. It gets
+    // the ReInit proposal's protocol version, ciphersuite, group_id and
+    // group_context.extensions.
+    let mut alice_successor = MlsGroup::builder()
+        .use_ratchet_tree_extension(true)
+        .reinit(&alice_reinit_info)
+        .build_group(alice_provider, &alice_signer, alice_credential_with_key)
+        .unwrap();
+
+    // Alice builds the first commit. `reinit` must be called before
+    // `load_psks`. Besides the Adds, the commit here carries an external PSK
+    // proposal.
+    let bundle = alice_successor
+        .commit_builder()
+        .reinit(alice_provider.crypto(), &alice_reinit_info)
+        .unwrap()
+        .propose_adds([bob_new_key_package.key_package().clone()])
+        .propose_psks([external_psk_id])
+        .unwrap()
+        .load_psks(alice_provider.storage())
+        .unwrap()
+        .build(alice_provider.crypto(), &alice_signer, |_| true)
+        .unwrap()
+        .stage_commit(alice_provider)
+        .unwrap();
+
+    let successor_welcome = bundle.into_welcome().unwrap();
+    alice_successor
+        .merge_pending_commit(alice_provider)
+        .unwrap();
+    // ANCHOR_END: reinit_successor_two_step
+
+    let bob_successor = StagedWelcome::build_from_reinit(
+        bob_provider,
+        &MlsGroupJoinConfig::default(),
+        successor_welcome,
+        bob_reinit_info,
+    )
+    .unwrap()
+    .build()
+    .unwrap()
+    .into_group(bob_provider)
+    .unwrap();
 
     assert_eq!(
         alice_successor.confirmation_tag(),
@@ -2362,7 +2523,7 @@ fn reinit_group_by_reference_pending_welcome() {
     let (mut alice_successor, bundle) = MlsGroup::builder()
         .use_ratchet_tree_extension(true)
         .number_of_resumption_psks(5)
-        .reinit(alice_reinit_info)
+        .reinit(&alice_reinit_info)
         .build_reinit(
             alice_provider,
             &alice_signer,

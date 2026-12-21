@@ -993,4 +993,36 @@ impl<C: Codec, ConnectionRef: Borrow<Connection>> StorageProvider<STORAGE_PROVID
     ) -> Result<(), Self::Error> {
         StorableKeyRef(hash_ref).delete_retained_key_package_material::<C>(self.connection.borrow())
     }
+
+    #[cfg(feature = "virtual-clients-draft")]
+    fn write_reinit_psk<
+        GroupId: traits::GroupId<STORAGE_PROVIDER_VERSION>,
+        ReInitPsk: traits::ReInitPsk<STORAGE_PROVIDER_VERSION>,
+    >(
+        &self,
+        group_id: &GroupId,
+        reinit_psk: &ReInitPsk,
+    ) -> Result<(), Self::Error> {
+        crate::vc_secrets::StorableReInitPskRef(reinit_psk)
+            .store_reinit_psk::<C, _>(self.connection.borrow(), group_id)
+    }
+
+    #[cfg(feature = "virtual-clients-draft")]
+    fn reinit_psk<
+        GroupId: traits::GroupId<STORAGE_PROVIDER_VERSION>,
+        ReInitPsk: traits::ReInitPsk<STORAGE_PROVIDER_VERSION>,
+    >(
+        &self,
+        group_id: &GroupId,
+    ) -> Result<Option<ReInitPsk>, Self::Error> {
+        StorableKeyRef(group_id).load_reinit_psk::<C, ReInitPsk>(self.connection.borrow())
+    }
+
+    #[cfg(feature = "virtual-clients-draft")]
+    fn delete_reinit_psk<GroupId: traits::GroupId<STORAGE_PROVIDER_VERSION>>(
+        &self,
+        group_id: &GroupId,
+    ) -> Result<(), Self::Error> {
+        StorableKeyRef(group_id).delete_reinit_psk::<C>(self.connection.borrow())
+    }
 }

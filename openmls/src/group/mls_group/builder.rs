@@ -16,6 +16,7 @@ use crate::{
         PublicGroup, ReInitInfo, WireFormatPolicy,
     },
     key_packages::{KeyPackage, Lifetime},
+    messages::proposals::ReInitProposal,
     schedule::{
         psk::{load_psks, store::ResumptionPskStore, PskSecret},
         EpochSecretsResult, InitSecret, JoinerSecret, KeySchedule, PreSharedKeyId,
@@ -114,10 +115,11 @@ impl MlsGroupBuilder {
     /// ciphersuite, group_context extensions. Set any other group
     /// configuration on this builder before calling `reinit`, then create the
     /// new group and its reinit commit with
-    /// [`ReInitGroupBuilder::build_reinit`].
+    /// [`ReInitGroupBuilder::build_reinit`], or only the new group with
+    /// [`ReInitGroupBuilder::build_group`].
     ///
     /// [RFC 9420 §11.2]: https://www.rfc-editor.org/rfc/rfc9420.html#name-reinitialization
-    pub fn reinit(self, reinit_info: ReInitInfo) -> ReInitGroupBuilder {
+    pub fn reinit(self, reinit_info: &ReInitInfo) -> ReInitGroupBuilder<'_> {
         ReInitGroupBuilder {
             group_builder: self,
             reinit_info,
@@ -625,37 +627,52 @@ pub enum BranchError<StorageError> {
     CommitBuilderStage(#[from] CommitBuilderStageError<StorageError>),
 }
 
-/// Builder that creates a freshly reinitialized group and its reinit commit in a single
-/// step, as described in [RFC 9420 §11.2].
+/// Builder that creates a freshly reinitialized group, as described in [RFC 9420 §11.2].
 ///
 /// This overrides the group_id, ciphersuite and group_context.extensions of the group_builder
-/// with value from the ReInit proposal.
+/// with the values from the ReInit proposal.
 ///
 /// Create this with [`MlsGroupBuilder::reinit`].
 ///
 /// [RFC 9420 §11.2]: https://www.rfc-editor.org/rfc/rfc9420.html#name-reinitialization
-pub struct ReInitGroupBuilder {
+pub struct ReInitGroupBuilder<'a> {
     group_builder: MlsGroupBuilder,
-    reinit_info: ReInitInfo,
+    reinit_info: &'a ReInitInfo,
     force_self_update: bool,
 }
 
-impl ReInitGroupBuilder {
-    /// Force a self-update (path) in the reinit commit. See
+impl ReInitGroupBuilder<'_> {
+    /// Force a self-update (path) in the reinit commit created by
+    /// [`Self::build_reinit`]. See
     /// [`CommitBuilder::force_self_update`](crate::group::CommitBuilder::force_self_update).
     pub fn force_self_update(mut self, force_self_update: bool) -> Self {
         self.force_self_update = force_self_update;
         self
     }
 
-    /// Create the reinitialized group and a reinit commit that adds `members` to it.
+    /// Creates the reinitialized group at epoch 0, without a reinit commit.
+    #[openmls_traits::maybe_async]
+    pub async fn build_group<Provider: OpenMlsProvider>(
+        self,
+        provider: &Provider,
+        signer: &impl Signer,
+        credential_with_key: CredentialWithKey,
+    ) -> Result<MlsGroup, NewGroupError<Provider::StorageError>> {
+        Self::successor_group_builder(self.group_builder, &self.reinit_info.proposal)
+            .build(provider, signer, credential_with_key)
+            .await
+    }
+
+    /// Creates the reinitialized group and its first commit, which adds `members`.
     /// The application must ensure that `members` match the members of the predecessor group,
     /// otherwise joiners will reject the Welcome, see also [`JoinBuilder::check_members`](crate::group::mls_group::creation::JoinBuilder::check_members).
     ///
-    /// This creates a fresh group with the ReInit proposal's group_id, ciphersuite and
-    /// group_context.extensions, adds the reinit
-    /// resumption PSK (mixing in the old group's resumption PSK secret), and commits
-    /// the additions (plus [`Self::force_self_update`]).
+    #[cfg_attr(
+        feature = "virtual-clients-draft",
+        doc = "If the group builder was configured with [`MlsGroupBuilder::vc_emulation`],\n\
+        the commit is a virtual-client commit of the same emulation group, as with\n\
+        [`CommitBuilder::vc_emulation`](crate::group::CommitBuilder::vc_emulation).\n"
+    )]
     /// It returns the new (epoch-0) group and the [`CommitMessageBundle`]
     /// carrying the first commit and `Welcome`.
     ///
@@ -670,35 +687,31 @@ impl ReInitGroupBuilder {
         credential_with_key: CredentialWithKey,
         members: impl IntoIterator<Item = KeyPackage>,
     ) -> Result<(MlsGroup, CommitMessageBundle), ReInitError<Provider::StorageError>> {
-        // The group must match the proposal.
-        let ReInitInfo {
-            proposal,
-            old_group_id,
-            old_group_epoch,
-            resumption_psk_secret,
-            member_credentials: _,
-        } = self.reinit_info;
-        let group_builder = self
-            .group_builder
-            .ciphersuite(proposal.ciphersuite)
-            .with_group_id(proposal.group_id)
-            .with_group_context_extensions(proposal.extensions);
-        let mut group = group_builder
+        let Self {
+            group_builder,
+            reinit_info,
+            force_self_update,
+        } = self;
+        #[cfg(feature = "virtual-clients-draft")]
+        let vc_emulation_group_id = group_builder.vc_emulation_group_id.clone();
+        let mut group = Self::successor_group_builder(group_builder, &reinit_info.proposal)
             .build(provider, signer, credential_with_key)
             .await?;
 
-        let mut commit_builder = group
+        let commit_builder = group
             .commit_builder()
-            .reinit(
-                provider.crypto(),
-                old_group_id,
-                old_group_epoch,
-                resumption_psk_secret,
-            )?
-            .propose_adds(members);
-        if self.force_self_update {
-            commit_builder = commit_builder.force_self_update(true);
-        }
+            .reinit(provider.crypto(), reinit_info)?
+            .propose_adds(members)
+            .force_self_update(force_self_update);
+        #[cfg(feature = "virtual-clients-draft")]
+        let commit_builder = match &vc_emulation_group_id {
+            Some(emulation_group_id) => {
+                commit_builder
+                    .vc_emulation(provider.crypto(), provider.storage(), emulation_group_id)
+                    .await?
+            }
+            None => commit_builder,
+        };
         let bundle = commit_builder
             .load_psks(provider.storage())
             .await?
@@ -707,6 +720,18 @@ impl ReInitGroupBuilder {
             .await?;
 
         Ok((group, bundle))
+    }
+
+    /// Overrides the group_id, ciphersuite and group_context.extensions of
+    /// `group_builder` with those of `proposal`.
+    fn successor_group_builder(
+        group_builder: MlsGroupBuilder,
+        proposal: &ReInitProposal,
+    ) -> MlsGroupBuilder {
+        group_builder
+            .ciphersuite(proposal.ciphersuite)
+            .with_group_id(proposal.group_id.clone())
+            .with_group_context_extensions(proposal.extensions.clone())
     }
 }
 

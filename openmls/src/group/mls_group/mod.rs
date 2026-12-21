@@ -708,6 +708,9 @@ impl MlsGroup {
             .delete_application_export_tree::<_, ApplicationExportTree>(group_id)
             .await?;
 
+        #[cfg(feature = "virtual-clients-draft")]
+        storage.delete_reinit_psk(group_id).await?;
+
         // The derivation-epoch state itself is keyed on the epoch rather than on
         // this group. Callers sweep the epochs that lost their last reference.
         #[cfg(feature = "virtual-clients-draft")]

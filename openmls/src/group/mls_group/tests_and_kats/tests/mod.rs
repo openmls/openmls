@@ -11,5 +11,7 @@ mod past_secrets;
 #[cfg(all(feature = "sqlite-provider", feature = "libcrux-provider"))]
 mod past_secrets_storage_compatibility;
 mod proposals;
+#[cfg(feature = "virtual-clients-draft")]
+mod reinit_psk_storage_errors;
 mod replace_group;
 mod secret_tree_persistence;

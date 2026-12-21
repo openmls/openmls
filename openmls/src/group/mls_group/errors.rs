@@ -171,8 +171,8 @@ pub enum ProcessMessageError<StorageError> {
     /// See [`LibraryError`] for more details.
     #[error(transparent)]
     LibraryError(#[from] LibraryError),
-    /// Error writing to storage.
-    #[error("Error writing to storage: {0}")]
+    /// Error reading from or writing to storage.
+    #[error("Error reading from or writing to storage: {0}")]
     StorageError(StorageError),
     /// The message's wire format is incompatible with the group's wire format policy.
     #[error("The message's wire format is incompatible with the group's wire format policy.")]
