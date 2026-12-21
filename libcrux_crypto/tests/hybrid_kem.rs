@@ -30,18 +30,11 @@ fn supported_ciphersuites() {
     for cs in [
         Ciphersuite::MLS_128_MLKEM768P256_AES128GCM_SHA256_P256,
         Ciphersuite::MLS_128_MLKEM768P256_AES256GCM_SHA384_P256,
-    ] {
-        libcrux.supports(cs).unwrap();
-        assert!(libcrux.supported_ciphersuites().contains(&cs), "{cs}");
-    }
-
-    // libcrux has no ECDSA P-384.
-    for cs in [
         Ciphersuite::MLS_192_MLKEM1024P384_AES256GCM_SHA384_P384,
         Ciphersuite::MLS_192_MLKEM1024_AES256GCM_SHA384_P384,
     ] {
-        assert!(libcrux.supports(cs).is_err(), "{cs}");
-        assert!(!libcrux.supported_ciphersuites().contains(&cs), "{cs}");
+        libcrux.supports(cs).unwrap();
+        assert!(libcrux.supported_ciphersuites().contains(&cs), "{cs}");
     }
 }
 
