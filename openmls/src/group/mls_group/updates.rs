@@ -227,7 +227,11 @@ impl MlsGroup {
         self.proposal_store_mut().add(proposal);
 
         let framing = self
-            .content_to_mls_message(update_proposal, provider)
+            .content_to_mls_message(
+                update_proposal,    
+                self.configuration().wire_format_policy().outgoing().into(),
+                provider,
+            )
             .await?;
 
         self.reset_aad();
