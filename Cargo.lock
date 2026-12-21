@@ -2229,7 +2229,7 @@ checksum = "d6790f58c7ff633d8771f42965289203411a5e5c68388703c06e14f24770b41e"
 
 [[package]]
 name = "openmls"
-version = "0.10.0-rc.3"
+version = "0.10.0-rc.4"
 dependencies = [
  "base64 0.23.1",
  "clap",
@@ -2286,7 +2286,7 @@ dependencies = [
 
 [[package]]
 name = "openmls_basic_credential"
-version = "0.7.0-rc.3"
+version = "0.7.0-rc.4"
 dependencies = [
  "ed25519-dalek",
  "getrandom",
@@ -2305,7 +2305,7 @@ dependencies = [
 
 [[package]]
 name = "openmls_libcrux_crypto"
-version = "0.5.0-rc.3"
+version = "0.5.0-rc.4"
 dependencies = [
  "aes",
  "fpe",
@@ -2331,7 +2331,7 @@ dependencies = [
 
 [[package]]
 name = "openmls_memory_storage"
-version = "0.7.0-rc.3"
+version = "0.7.0-rc.4"
 dependencies = [
  "base64 0.23.1",
  "hex",
@@ -2345,7 +2345,7 @@ dependencies = [
 
 [[package]]
 name = "openmls_rust_crypto"
-version = "0.7.0-rc.3"
+version = "0.7.0-rc.4"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -2372,7 +2372,7 @@ dependencies = [
 
 [[package]]
 name = "openmls_serialization_helpers"
-version = "0.1.1-rc.3"
+version = "0.1.1-rc.4"
 dependencies = [
  "ciborium",
  "postcard",
@@ -2386,7 +2386,7 @@ dependencies = [
 
 [[package]]
 name = "openmls_sqlite_storage"
-version = "0.4.0-rc.3"
+version = "0.4.0-rc.4"
 dependencies = [
  "openmls_traits",
  "refinery",
@@ -2397,7 +2397,7 @@ dependencies = [
 
 [[package]]
 name = "openmls_test"
-version = "0.4.0-rc.3"
+version = "0.4.0-rc.4"
 dependencies = [
  "openmls_libcrux_crypto",
  "openmls_rust_crypto",
@@ -2409,7 +2409,7 @@ dependencies = [
 
 [[package]]
 name = "openmls_traits"
-version = "0.7.0-rc.3"
+version = "0.7.0-rc.4"
 dependencies = [
  "maybe-async",
  "serde",
