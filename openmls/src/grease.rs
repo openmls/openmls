@@ -88,7 +88,8 @@ pub fn random_grease_value(rand: &impl OpenMlsRand) -> u16 {
 mod tests {
     use super::*;
 
-    #[test]
+    #[cfg_attr(not(target_arch="wasm32"), test)]
+    #[cfg_attr(target_arch="wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn test_grease_values_are_valid() {
         // All defined GREASE values should be recognized as GREASE
         for &value in &GREASE_VALUES {
@@ -100,7 +101,8 @@ mod tests {
         }
     }
 
-    #[test]
+    #[cfg_attr(not(target_arch="wasm32"), test)]
+    #[cfg_attr(target_arch="wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn test_non_grease_values() {
         // Test various non-GREASE values
         let non_grease = [
@@ -117,7 +119,8 @@ mod tests {
         }
     }
 
-    #[test]
+    #[cfg_attr(not(target_arch="wasm32"), test)]
+    #[cfg_attr(target_arch="wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn test_all_grease_values_unique() {
         // Ensure all GREASE values are unique
         let mut sorted = GREASE_VALUES;
@@ -132,13 +135,15 @@ mod tests {
         }
     }
 
-    #[test]
+    #[cfg_attr(not(target_arch="wasm32"), test)]
+    #[cfg_attr(target_arch="wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn test_grease_values_count() {
         // RFC 9420 defines exactly 15 GREASE values
         assert_eq!(GREASE_VALUES.len(), 15);
     }
 
-    #[test]
+    #[cfg_attr(not(target_arch="wasm32"), test)]
+    #[cfg_attr(target_arch="wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn test_random_grease_value() {
         let crypto = openmls_rust_crypto::RustCrypto::default();
 

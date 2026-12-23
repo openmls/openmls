@@ -885,7 +885,8 @@ pub const MIXED_CIPHERTEXT_WIRE_FORMAT_POLICY: WireFormatPolicy = WireFormatPoli
 mod tests {
     use super::PastEpochDeletionPolicy;
 
-    #[test]
+    #[cfg_attr(not(target_arch="wasm32"), test)]
+    #[cfg_attr(target_arch="wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn past_epoch_deletion_policy_roundtrip() {
         for policy in [
             PastEpochDeletionPolicy::MaxEpochs(0),
@@ -903,7 +904,8 @@ mod tests {
         assert_eq!(deserialized, PastEpochDeletionPolicy::KeepAll);
     }
 
-    #[test]
+    #[cfg_attr(not(target_arch="wasm32"), test)]
+    #[cfg_attr(target_arch="wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn past_epoch_deletion_policy_deserializes_plain_integer() {
         let deserialized: PastEpochDeletionPolicy = serde_json::from_str("42").unwrap();
         assert_eq!(deserialized, PastEpochDeletionPolicy::MaxEpochs(42));
@@ -913,7 +915,8 @@ mod tests {
         assert_eq!(deserialized, PastEpochDeletionPolicy::KeepAll);
     }
 
-    #[test]
+    #[cfg_attr(not(target_arch="wasm32"), test)]
+    #[cfg_attr(target_arch="wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn past_epoch_deletion_policy_deserializes_legacy_tagged_format() {
         // Externally tagged enum format used before 8bdba6f.
         let deserialized: PastEpochDeletionPolicy =
