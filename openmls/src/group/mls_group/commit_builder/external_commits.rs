@@ -547,6 +547,8 @@ impl CommitBuilder<'_, super::Complete, MlsGroup> {
     ///
     /// In contrast to the deprecated [`MlsGroup::join_by_external_commit`]
     /// there is no need to merge the pending commit.
+    ///
+    /// A group with the same ID in storage is replaced.
     #[openmls_traits::maybe_async]
     pub async fn finalize<Provider: OpenMlsProvider>(
         self,
@@ -580,6 +582,15 @@ impl CommitBuilder<'_, super::Complete, MlsGroup> {
             group.mls_group_config.wire_format_policy = wire_format_policy;
         }
 
+        MlsGroup::delete_replaced_group(
+            provider.storage(),
+            group.group_id(),
+            #[cfg(feature = "virtual-clients-draft")]
+            group.emulation_group,
+        )
+        .await
+        .map_err(ExternalCommitBuilderFinalizeError::StorageError)?;
+
         // Store the group in storage.
         group
             .store(provider.storage())
@@ -593,6 +604,9 @@ impl CommitBuilder<'_, super::Complete, MlsGroup> {
         )));
 
         group.merge_pending_commit(provider).await?;
+        MlsGroup::delete_unreferenced_vc_derivation_epochs(provider.storage())
+            .await
+            .map_err(ExternalCommitBuilderFinalizeError::StorageError)?;
 
         let bundle = super::CommitMessageBundle {
             version: group.version(),

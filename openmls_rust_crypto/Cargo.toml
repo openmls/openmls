@@ -14,7 +14,7 @@ readme = "README.md"
 openmls_traits = { workspace = true }
 openmls_memory_storage = { workspace = true }
 
-hpke = { version = "0.8.2", package = "hpke-rs", default-features = false, features = [
+hpke = { version = "0.8", package = "hpke-rs", default-features = false, features = [
     "hazmat",
     "serialization",
 ] }

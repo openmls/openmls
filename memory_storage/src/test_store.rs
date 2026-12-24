@@ -267,6 +267,13 @@ impl StorageProvider<V_TEST> for MemoryStorage {
         todo!()
     }
 
+    async fn delete_all_encryption_epoch_key_pairs<GroupId: traits::GroupId<V_TEST>>(
+        &self,
+        _group_id: &GroupId,
+    ) -> Result<(), Self::Error> {
+        todo!()
+    }
+
     async fn delete_key_package<KeyPackageRef: traits::HashReference<V_TEST>>(
         &self,
         _hash_ref: &KeyPackageRef,

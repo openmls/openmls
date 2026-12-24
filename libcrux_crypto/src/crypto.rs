@@ -56,6 +56,16 @@ impl CryptoProvider {
 
         Ok(())
     }
+
+    fn drbg(
+        &self,
+    ) -> Result<std::sync::MutexGuard<'_, HmacDrbgSha256>, openmls_traits::types::CryptoError> {
+        let drbg = self
+            .rng
+            .lock()
+            .map_err(|_| CryptoError::CryptoLibraryError)?;
+        Ok(drbg)
+    }
 }
 
 impl OpenMlsCrypto for CryptoProvider {
@@ -65,11 +75,15 @@ impl OpenMlsCrypto for CryptoProvider {
         }?;
 
         match ciphersuite.signature_algorithm() {
-            SignatureScheme::ED25519 | SignatureScheme::ECDSA_SECP256R1_SHA256 => Ok(()),
+            SignatureScheme::ED25519
+            | SignatureScheme::ECDSA_SECP256R1_SHA256
+            | SignatureScheme::ECDSA_SECP384R1_SHA384 => Ok(()),
+
             #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
             SignatureScheme::MLDSA44 | SignatureScheme::MLDSA65 | SignatureScheme::MLDSA87 => {
                 Ok(())
             }
+
             _ => Err(CryptoError::UnsupportedCiphersuite),
         }?;
 
@@ -81,12 +95,15 @@ impl OpenMlsCrypto for CryptoProvider {
         // and the ML-KEM + NIST curve hybrids need its `draft-ietf-hpke-pq`
         // feature, which `draft-ietf-mls-pq-ciphersuites` enables).
         match ciphersuite.hpke_kem_algorithm() {
-            HpkeKemType::DhKemP256 | HpkeKemType::DhKem25519 => Ok(()),
+            HpkeKemType::DhKemP256 | HpkeKemType::DhKemP384 | HpkeKemType::DhKem25519 => Ok(()),
+
             #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
             HpkeKemType::XWingKemDraft6 => Ok(()),
-            HpkeKemType::DhKemP384 | HpkeKemType::DhKemP521 | HpkeKemType::DhKem448 => {
+
+            HpkeKemType::DhKemP521 | HpkeKemType::DhKem448 => {
                 Err(CryptoError::UnsupportedCiphersuite)
             }
+
             #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
             HpkeKemType::MlKem768
             | HpkeKemType::MlKem1024
@@ -108,6 +125,8 @@ impl OpenMlsCrypto for CryptoProvider {
         vec![
             Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519,
             Ciphersuite::MLS_128_DHKEMX25519_CHACHA20POLY1305_SHA256_Ed25519,
+            Ciphersuite::MLS_128_DHKEMP256_AES128GCM_SHA256_P256,
+            Ciphersuite::MLS_256_DHKEMP384_AES256GCM_SHA384_P384,
             #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
             Ciphersuite::MLS_256_XWING_CHACHA20POLY1305_SHA256_Ed25519,
             #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
@@ -130,10 +149,10 @@ impl OpenMlsCrypto for CryptoProvider {
             Ciphersuite::MLS_128_MLKEM768P256_AES128GCM_SHA256_P256,
             #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
             Ciphersuite::MLS_128_MLKEM768P256_AES256GCM_SHA384_P256,
-            // `MLS_192_MLKEM1024P384_AES256GCM_SHA384_P384` and
-            // `MLS_192_MLKEM1024_AES256GCM_SHA384_P384` are not supported:
-            // libcrux has no ECDSA P-384 implementation yet.
-            Ciphersuite::MLS_128_DHKEMP256_AES128GCM_SHA256_P256,
+            #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
+            Ciphersuite::MLS_192_MLKEM1024P384_AES256GCM_SHA384_P384,
+            #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
+            Ciphersuite::MLS_192_MLKEM1024_AES256GCM_SHA384_P384,
         ]
     }
 
@@ -307,11 +326,7 @@ impl OpenMlsCrypto for CryptoProvider {
                 Ok((sk.to_vec(), pk.to_vec()))
             }
             SignatureScheme::ECDSA_SECP256R1_SHA256 => {
-                let mut drbg = self
-                    .rng
-                    .lock()
-                    .map_err(|_| CryptoError::CryptoLibraryError)?;
-                let sk = libcrux_ecdsa::p256::PrivateKey::random(&mut *drbg)
+                let sk = libcrux_ecdsa::p256::PrivateKey::random(&mut self.drbg()?)
                     .map_err(|_| CryptoError::SigningError)?;
                 // Same wire format as the RustCrypto provider: the private key
                 // is the raw 32-byte scalar, the public key the uncompressed
@@ -321,6 +336,15 @@ impl OpenMlsCrypto for CryptoProvider {
                 pk_sec1.push(0x04);
                 pk_sec1.extend_from_slice(pk.as_ref());
                 Ok((AsRef::<[u8; 32]>::as_ref(&sk).to_vec(), pk_sec1))
+            }
+            SignatureScheme::ECDSA_SECP384R1_SHA384 => {
+                let sk = libcrux_ecdsa::p384::PrivateKey::random(&mut self.drbg()?)
+                    .map_err(|_| CryptoError::SigningError)?;
+                let pk = sk.public_key().map_err(|_| CryptoError::SigningError)?;
+                let mut pk_sec1 = Vec::with_capacity(97);
+                pk_sec1.push(0x04);
+                pk_sec1.extend_from_slice(AsRef::<[u8; 96]>::as_ref(&pk));
+                Ok((AsRef::<[u8; 48]>::as_ref(&sk).to_vec(), pk_sec1))
             }
             #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
             SignatureScheme::MLDSA44 | SignatureScheme::MLDSA65 | SignatureScheme::MLDSA87 => {
@@ -367,6 +391,19 @@ impl OpenMlsCrypto for CryptoProvider {
                 )
                 .map_err(|_| CryptoError::InvalidSignature)
             }
+            SignatureScheme::ECDSA_SECP384R1_SHA384 => {
+                let pk = libcrux_ecdsa::p384::PublicKey::try_from(pk)
+                    .map_err(|_| CryptoError::InvalidLength)?;
+                let signature = libcrux_ecdsa::p384::Signature::from_der(signature)
+                    .map_err(|_| CryptoError::InvalidSignature)?;
+                libcrux_ecdsa::p384::verify(
+                    libcrux_ecdsa::DigestAlgorithm::Sha384,
+                    data,
+                    &signature,
+                    &pk,
+                )
+                .map_err(|_| CryptoError::InvalidSignature)
+            }
             #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
             SignatureScheme::MLDSA44 | SignatureScheme::MLDSA65 | SignatureScheme::MLDSA87 => {
                 ml_dsa::verify(alg, pk, data, signature)
@@ -394,6 +431,22 @@ impl OpenMlsCrypto for CryptoProvider {
                     .map_err(|_| CryptoError::CryptoLibraryError)?;
                 let signature = libcrux_ecdsa::p256::rand::sign(
                     libcrux_ecdsa::DigestAlgorithm::Sha256,
+                    data,
+                    &sk,
+                    &mut *drbg,
+                )
+                .map_err(|_| CryptoError::SigningError)?;
+                Ok(signature.to_der().as_bytes().to_vec())
+            }
+            SignatureScheme::ECDSA_SECP384R1_SHA384 => {
+                let sk = libcrux_ecdsa::p384::PrivateKey::try_from(key)
+                    .map_err(|_| CryptoError::InvalidLength)?;
+                let mut drbg = self
+                    .rng
+                    .lock()
+                    .map_err(|_| CryptoError::CryptoLibraryError)?;
+                let signature = libcrux_ecdsa::p384::rand::sign(
+                    libcrux_ecdsa::DigestAlgorithm::Sha384,
                     data,
                     &sk,
                     &mut *drbg,
@@ -866,8 +919,7 @@ mod tests {
             "1f25a59a6b22ef57b8e48a6cfe739b9ec13e9cf57e82dfd6e0480e0324cf905b",
             "58906fb2678e7c53e22220d398ffc2bec8e95e9ee1369bbfdea67db2628378b4",
         );
-        // MLKEM1024-P384 (0x0051). The ciphersuite itself is unsupported (no
-        // ECDSA P-384), but its HPKE KEM is.
+        // MLKEM1024-P384 (0x0051)
         assert_derived_keypair(
             &provider,
             Ciphersuite::MLS_192_MLKEM1024P384_AES256GCM_SHA384_P384,
