@@ -150,7 +150,9 @@ mod tests {
         }
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn prefix16_rejects_push_at_max_depth() {
         let max_depth = Prefix16::MAX_DEPTH as u8;
         let mut prefix = Prefix16 {
@@ -165,21 +167,27 @@ mod tests {
         assert_eq!(prefix.bits, u16::MAX);
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn prefix_len_new_rejects_len_greater_than_max_depth() {
         let result = PrefixLen::<{ Prefix16::MAX_DEPTH }, u8>::new(17);
 
         assert_eq!(result, Err(PprfError::PrefixMaxDepthExceeded));
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn prefix_len_rejects_len_greater_than_max_depth() {
         let result = serde_json::from_str::<PrefixLen<{ Prefix16::MAX_DEPTH }, u8>>("17");
 
         assert!(result.is_err());
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn prefix_len_accepts_len_at_max_depth() {
         let result = serde_json::from_str::<PrefixLen<{ Prefix16::MAX_DEPTH }, u8>>("16").unwrap();
 

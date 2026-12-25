@@ -2143,7 +2143,9 @@ mod tests {
 
     /// The assembly helper fills `leaf_index` from the registered
     /// `VcDerivationEpochState` for the epoch.
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn assemble_upload_reads_leaf_index_from_state() {
         let provider = OpenMlsRustCrypto::default();
         let leaf_index = LeafNodeIndex::new(5);
@@ -2174,7 +2176,9 @@ mod tests {
 
     /// Assembling for an unregistered epoch fails with
     /// `MissingDerivationEpochState`.
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn assemble_upload_without_state_fails() {
         let provider = OpenMlsRustCrypto::default();
         let epoch_id = EpochId(b"unregistered-epoch".to_vec().into());
@@ -2186,7 +2190,9 @@ mod tests {
     /// `process_vc_key_package_upload` stores one material entry per info,
     /// readable back via `retained_key_package_material` keyed by the
     /// KeyPackage reference, each carrying its own batch index.
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn process_upload_stores_records() {
         let provider = OpenMlsRustCrypto::default();
         let leaf_index = LeafNodeIndex::new(0);
@@ -2242,7 +2248,9 @@ mod tests {
         assert_eq!(material_b.key_package_ciphersuite, CIPHERSUITE);
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn retained_material_without_extensions_deserializes_as_last_resort() {
         let provider = OpenMlsRustCrypto::default();
         let leaf_index = LeafNodeIndex::new(0);
@@ -2282,7 +2290,9 @@ mod tests {
     }
 
     /// `delete_key_package` removes the associated retained VC material.
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn delete_key_package_removes_vc_record() {
         let provider = OpenMlsRustCrypto::default();
         let leaf_index = LeafNodeIndex::new(0);
@@ -2345,7 +2355,9 @@ mod tests {
     /// derived key/nonce, the AAD, or the tagless TLS layout of the
     /// plaintext, and confirms each variant decodes only under its own
     /// operation type.
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn derivation_info_tbe_roundtrip() {
         let provider = OpenMlsRustCrypto::default();
         let (key, epoch_id) = setup_key_and_epoch_id(&provider);
@@ -2411,7 +2423,9 @@ mod tests {
     /// `key_package_index` (key_package case) or the
     /// `optional<ExternalInitSecret>` (commit case) with nothing trailing.
     /// Catches conventions drift that the roundtrip test cannot see.
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn derivation_info_tbe_wire_format_matches_spec() {
         let absent = DerivationInfoTbe::LeafNode {
             leaf_index: LeafNodeIndex::new(7),
@@ -2454,7 +2468,9 @@ mod tests {
     /// what a peer implementing the superseded draft revision with its
     /// trailing `optional<GroupCreationSecret>` would produce, is rejected
     /// for both variants.
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn derivation_info_tbe_rejects_trailing_data() {
         let variants = [
             (
@@ -2483,7 +2499,9 @@ mod tests {
     }
 
     /// Debug output of the TBE must not leak the carried init secret.
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn external_init_secret_debug_is_redacted() {
         let tbe = DerivationInfoTbe::LeafNode {
             leaf_index: LeafNodeIndex::new(7),
@@ -2500,7 +2518,9 @@ mod tests {
     /// key/nonce derivation context does not match the one used for
     /// encryption. This is what binds the derivation info to the leaf
     /// that carries it.
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn decryption_fails_with_wrong_leaf_encryption_key() {
         let provider = OpenMlsRustCrypto::default();
         let (key, epoch_id) = setup_key_and_epoch_id(&provider);
@@ -2535,7 +2555,9 @@ mod tests {
     /// The per-KeyPackage seed secret is deterministic for a given index,
     /// distinct across indices, and the init and encryption keys derived from
     /// one seed are separated from each other.
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn key_package_seed_derivation_is_indexed_and_label_separated() {
         let provider = OpenMlsRustCrypto::default();
         let operation_secret = OperationSecret::from(Secret::from_slice(
@@ -2592,7 +2614,9 @@ mod tests {
     /// same operation secret and index yield different seeds for different
     /// target ciphersuites, because the target ciphersuite is bound into the
     /// `KeyPackageSeedContext` and the import runs under the target's KDF.
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn key_package_seed_binds_target_ciphersuite() {
         let provider = OpenMlsRustCrypto::default();
         let operation_secret = OperationSecret::from(Secret::from_slice(
@@ -2619,7 +2643,9 @@ mod tests {
     /// deterministic and binds both the target ciphersuite and the
     /// higher-level group's id; the encryption and path-generation secrets
     /// derived from it are label-separated.
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn target_operation_secret_binds_ciphersuite_and_group_id() {
         let provider = OpenMlsRustCrypto::default();
         let operation_secret = OperationSecret::from(Secret::from_slice(
@@ -2672,7 +2698,9 @@ mod tests {
     /// The group-creation epoch secret is deterministic for a given seed,
     /// distinct across seeds, and label-separated from the encryption key
     /// secret derived from the same seed.
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn group_creation_secret_derivation_is_deterministic_and_label_separated() {
         let provider = OpenMlsRustCrypto::default();
         let operation_secret = OperationSecret::from(Secret::from_slice(
@@ -2720,7 +2748,9 @@ mod tests {
 
     /// A repeated `key_package_index` is rejected with
     /// `DuplicateKeyPackageIndex` carrying the offending index.
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn validate_rejects_duplicate_index() {
         let infos = vec![
             KeyPackageInfo {
@@ -2741,7 +2771,9 @@ mod tests {
     }
 
     /// A repeated `KeyPackageRef` is rejected with `DuplicateKeyPackageRef`.
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn validate_rejects_duplicate_ref() {
         let infos = vec![
             KeyPackageInfo {
@@ -2762,7 +2794,9 @@ mod tests {
     }
 
     /// A batch with distinct indices and references passes validation.
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn validate_accepts_distinct_infos() {
         let infos = vec![
             KeyPackageInfo {
@@ -2784,7 +2818,9 @@ mod tests {
     /// A malformed upload is rejected before the batch generation is consumed,
     /// so a later valid upload reusing the same generation still succeeds and
     /// stores its retained material.
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn process_upload_rejects_malformed_without_consuming_generation() {
         let provider = OpenMlsRustCrypto::default();
         let leaf_index = LeafNodeIndex::new(0);
@@ -2889,7 +2925,9 @@ mod tests {
     /// `PrivateMessageContext` field changes, and two siblings that share the
     /// same emulator epoch secret derive the same value (so a DS can compare
     /// them for equality across siblings).
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn generation_id_is_deterministic_and_context_sensitive() {
         let provider = OpenMlsRustCrypto::default();
         let secret_bytes = provider
@@ -2945,7 +2983,9 @@ mod tests {
         assert_eq!(base, sibling_id);
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     #[allow(deprecated)]
     fn legacy_registration_record_layout_is_frozen() {
         let record = RegisteredVcDerivationEpoch {
@@ -2959,7 +2999,9 @@ mod tests {
         assert_eq!(decoded, record);
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     #[allow(deprecated)]
     fn legacy_bindings_record_layout_is_frozen() {
         let record = VcEmulationBindings {
@@ -2984,7 +3026,9 @@ mod tests {
         );
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn log_entry_layout_is_frozen() {
         let entry = VcDerivationEpochLogEntry {
             sequence: 2,
@@ -3002,7 +3046,9 @@ mod tests {
         assert_eq!(decoded, entry);
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn binding_layout_is_frozen() {
         let binding = VcEmulationBinding {
             group_epoch: GroupEpoch::from(7),
@@ -3014,7 +3060,9 @@ mod tests {
         assert_eq!(decoded, binding);
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn binding_from_legacy_record() {
         let epoch_id = EpochId::new(vec![4, 5, 6]);
         let binding = VcEmulationBinding::from_legacy_record(GroupEpoch::from(3), epoch_id.clone());
@@ -3022,7 +3070,9 @@ mod tests {
         assert_eq!(binding.epoch_id(), &epoch_id);
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn log_entry_from_legacy_record() {
         let epoch_id = EpochId::new(vec![4, 5, 6]);
         let registered_at = SystemTime::UNIX_EPOCH;
@@ -3063,7 +3113,9 @@ mod tests {
         }
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn log_reconstruction_orders_by_sequence() {
         let provider = OpenMlsRustCrypto::default();
         let group_id = GroupId::from_slice(b"emulation-group");
@@ -3101,7 +3153,9 @@ mod tests {
         );
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn wall_clock_sweep_measures_from_supersession() {
         let old = EpochId::new(vec![1]);
         let mid = EpochId::new(vec![2]);

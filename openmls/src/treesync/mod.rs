@@ -987,7 +987,9 @@ mod test {
     }
 
     #[cfg(debug_assertions)]
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     #[should_panic]
     /// This should only panic in debug-builds.
     fn test_ratchet_tree_internal_empty() {
@@ -995,7 +997,9 @@ mod test {
     }
 
     #[cfg(debug_assertions)]
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     #[should_panic]
     /// This should only panic in debug-builds.
     fn test_ratchet_tree_internal_empty_after_trim() {
@@ -1037,14 +1041,18 @@ mod test {
     }
 
     #[cfg(not(debug_assertions))]
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     /// This should not panic in release-builds.
     fn test_ratchet_tree_internal_empty() {
         RatchetTree::trimmed(vec![]);
     }
 
     #[cfg(not(debug_assertions))]
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     /// This should not panic in release-builds.
     fn test_ratchet_tree_internal_empty_after_trim() {
         RatchetTree::trimmed(vec![None]);

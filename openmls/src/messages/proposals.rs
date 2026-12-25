@@ -984,7 +984,9 @@ mod tests {
 
     use super::ProposalType;
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn that_unknown_proposal_types_are_de_serialized_correctly() {
         // Use non-GREASE unknown values for testing (GREASE values have pattern 0x_A_A)
         let proposal_types = [0x0000u16, 0x0B0B, 0x7C7C, 0xF000, 0xFFFF];
@@ -1009,7 +1011,9 @@ mod tests {
         }
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn non_canonical_proposal_types_are_not_serialized() {
         for proposal_type in [
             ProposalType::Custom(1),
@@ -1028,7 +1032,9 @@ mod tests {
         assert!(proposal.tls_serialize_detached().is_err());
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn is_grease_checks_the_value() {
         assert!(ProposalType::Grease(0x0A0A).is_grease());
         assert!(!ProposalType::Grease(0x1234).is_grease());

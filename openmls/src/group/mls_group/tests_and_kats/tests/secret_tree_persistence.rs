@@ -8,7 +8,9 @@ use crate::{
 
 /// Test that ensures that the secret tree state is persisted correctly and that
 /// replays are not possible.
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn test_secret_tree_persistence() {
     let ciphersuite: Ciphersuite = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
 

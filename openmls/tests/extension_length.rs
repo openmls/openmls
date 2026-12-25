@@ -22,7 +22,9 @@ fn unknown_extension(data_len: usize) -> Vec<u8> {
     out
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn extension_length_matches_wire_across_varint_boundaries() {
     // Values straddling the 1/2/4-byte variable-length prefix boundaries.
     for data_len in [0, 63, 64, 16382, 16383, 16384] {

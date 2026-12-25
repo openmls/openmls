@@ -137,7 +137,9 @@ mod vc_tests {
     /// `leaf_index_e >= N_e` is a malformed `VcDerivationEpochState`. The
     /// sender path catches it before drawing any randomness or running
     /// FF1.
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn for_emulator_sender_rejects_leaf_index_out_of_range() {
         let p = provider();
         let ciphersuite = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;

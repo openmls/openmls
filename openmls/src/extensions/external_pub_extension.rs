@@ -46,7 +46,9 @@ mod test {
     use super::*;
     use crate::prelude_test::Secret;
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn test_serialize_deserialize() {
         let tests = {
             let provider = OpenMlsRustCrypto::default();

@@ -1317,7 +1317,9 @@ mod tests {
     /// sibling external commit whose derivation info omits the external init
     /// secret is rejected, and a carried init secret on a commit without an
     /// ExternalInit proposal is rejected. The conforming combinations pass.
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn external_init_secret_presence_is_validated() {
         let malformed: Result<(), StageCommitError> =
             Err(VirtualClientsError::DerivationInfoMalformed.into());

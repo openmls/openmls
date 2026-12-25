@@ -220,7 +220,9 @@ mod tests {
         SafeAadItem::new(id, data.to_vec())
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn roundtrip_non_empty() {
         let safe_aad = SafeAad::from_items(vec![
             item(1, b"first"),
@@ -237,7 +239,9 @@ mod tests {
         assert_eq!(reserialized, bytes);
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn empty_is_length_prefix_only() {
         let safe_aad = SafeAad::empty();
         let bytes = safe_aad.tls_serialize_detached().unwrap();
@@ -249,19 +253,25 @@ mod tests {
         assert!(parsed.is_empty());
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn from_items_rejects_duplicates() {
         let err = SafeAad::from_items(vec![item(3, b"a"), item(3, b"b")]).unwrap_err();
         assert_eq!(err, SafeAadError::DuplicateComponentId(3));
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn from_items_rejects_misordered() {
         let err = SafeAad::from_items(vec![item(9, b""), item(2, b"")]).unwrap_err();
         assert_eq!(err, SafeAadError::ItemsNotSortedAscending);
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn deserialize_rejects_misordered() {
         // Hand-craft TLS bytes for two items that are out of order. The derived
         // serializer would normally refuse to emit these, so we build the bytes
@@ -281,7 +291,9 @@ mod tests {
         }
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn deserialize_rejects_duplicates() {
         let raw_items: Vec<SafeAadItem> = vec![item(4, b""), item(4, b"")];
         let raw_bytes = raw_items.tls_serialize_detached().unwrap();
@@ -298,7 +310,9 @@ mod tests {
         }
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn boundary_component_ids() {
         let safe_aad = SafeAad::from_items(vec![item(0, b"min"), item(u16::MAX, b"max")]).unwrap();
 
@@ -309,7 +323,9 @@ mod tests {
         assert_eq!(parsed.get(u16::MAX), Some(b"max".as_slice()));
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn get_returns_none_for_missing() {
         let safe_aad = SafeAad::from_items(vec![item(1, b"a"), item(10, b"b")]).unwrap();
         assert_eq!(safe_aad.get(5), None);
@@ -321,7 +337,9 @@ mod tests {
     /// [`SafeAad::get`] binary-searches it and serialization would otherwise
     /// emit bytes the parser rejects.
     #[cfg(feature = "virtual-clients-draft")]
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn upsert_inserts_and_replaces_in_order() {
         let mut safe_aad = SafeAad::from_items(vec![item(1, b"a"), item(10, b"c")]).unwrap();
 
@@ -343,7 +361,9 @@ mod tests {
         assert_eq!(SafeAad::tls_deserialize_exact(&bytes).unwrap(), safe_aad);
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn assemble_and_parse_authenticated_data_roundtrip() {
         let safe_aad =
             SafeAad::from_items(vec![item(2, b"safe-aad-data"), item(8, b"more")]).unwrap();

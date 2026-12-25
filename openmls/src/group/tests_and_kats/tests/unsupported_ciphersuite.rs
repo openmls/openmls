@@ -23,7 +23,9 @@ fn restricted_provider() -> RestrictedProvider {
     RestrictedProvider::new(vec![Ciphersuite::MLS_128_DHKEMP256_AES128GCM_SHA256_P256])
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn group_create_rejects_unsupported_ciphersuite() {
     let provider = restricted_provider();
     let credential = generate_credential_with_key(
@@ -48,7 +50,9 @@ fn group_create_rejects_unsupported_ciphersuite() {
     ));
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn welcome_rejects_unsupported_ciphersuite() {
     let alice_provider = &OpenMlsRustCrypto::default();
     let alice_credential = generate_credential_with_key(
@@ -123,7 +127,9 @@ fn welcome_rejects_unsupported_ciphersuite() {
     );
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn external_commit_rejects_unsupported_ciphersuite() {
     let alice_provider = &OpenMlsRustCrypto::default();
     let alice_credential = generate_credential_with_key(
@@ -172,7 +178,9 @@ fn external_commit_rejects_unsupported_ciphersuite() {
     ));
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn key_package_validate_rejects_unsupported_ciphersuite() {
     let provider = restricted_provider();
     let credential = generate_credential_with_key(

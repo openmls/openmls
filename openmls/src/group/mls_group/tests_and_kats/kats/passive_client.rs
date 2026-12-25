@@ -105,11 +105,35 @@ pub struct TestEpoch {
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 pub struct TestProposal(#[serde(with = "hex::serde")] Vec<u8>);
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn test_read_vectors() {
     crate::skip_validation::checks::leaf_node_lifetime::handle().with_disabled(|| {
         for file in TEST_VECTORS_PATH_READ {
-            let scenario: Vec<PassiveClientWelcomeTestVector> = read(file);
+            let scenario: Vec<PassiveClientWelcomeTestVector> = {
+                #[cfg(target_arch = "wasm32")]
+                {
+                    match *file {
+                        "test_vectors/passive-client-welcome.json" => {
+                            read_json!("../../../../../test_vectors/passive-client-welcome.json")
+                        }
+                        "test_vectors/passive-client-random.json" => {
+                            read_json!("../../../../../test_vectors/passive-client-random.json")
+                        }
+                        "test_vectors/passive-client-handling-commit.json" => {
+                            read_json!(
+                                "../../../../../test_vectors/passive-client-handling-commit.json"
+                            )
+                        }
+                        _ => panic!("Unexpected passive-client test vector path: {file}"),
+                    }
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    read(file)
+                }
+            };
 
             info!("# {file}");
             for (i, test_vector) in scenario.into_iter().enumerate() {

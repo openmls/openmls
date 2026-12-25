@@ -204,7 +204,9 @@ fn test_safe_hpke_seal_open() {
 //       hpke::single_shot_seal::<AesGcm128, HkdfSha256, X25519HkdfSha256, _>(
 //           &OpModeS::Base, &pk, &info, b"component plaintext", &[], &mut rng)?;
 #[cfg(feature = "extensions-draft")]
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn test_safe_hpke_decrypt_kat() {
     use openmls_rust_crypto::OpenMlsRustCrypto;
     use openmls_traits::OpenMlsProvider;

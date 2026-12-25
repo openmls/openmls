@@ -27,7 +27,6 @@ use crate::{
     test_utils::*,
 };
 
-const TEST_VECTOR_PATH_READ: &str = "test_vectors/transcript-hashes.json";
 #[cfg(feature = "generate-kats")]
 const TEST_VECTOR_PATH_WRITE: &str = "test_vectors/transcript-hashes-new.json";
 #[cfg(feature = "generate-kats")]
@@ -66,9 +65,12 @@ pub struct TranscriptTestVector {
 
 // -------------------------------------------------------------------------------------------------
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn read_test_vectors_transcript() {
-    let tests: Vec<TranscriptTestVector> = read(TEST_VECTOR_PATH_READ);
+    let tests: Vec<TranscriptTestVector> =
+        read_json!("../../../../test_vectors/transcript-hashes.json");
 
     for test_vector in tests {
         run_test_vector(test_vector);
