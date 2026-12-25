@@ -428,7 +428,9 @@ mod persistence_tests {
 
     // Reading an `EncryptionRatchet` as `DualUse` when enabling the `virtual-clients-draft` feature.
     #[cfg(feature = "virtual-clients-draft")]
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn pre_feature_encryption_ratchet_is_promoted_to_dual_use() {
         let ratchet_head = RatchetSecret::initial_ratchet_secret(Secret::from_slice(&[0; 32]));
         let restored: SenderRatchet =
@@ -444,7 +446,9 @@ mod persistence_tests {
     // A `DualUse` ratchet persisted when using the `virtual-clients-draft` that should
     // be downgraded to a `EncryptionRatchet` when not using the feature.
     #[cfg(not(feature = "virtual-clients-draft"))]
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn persisted_dual_use_is_readable_without_the_feature() {
         let ratchet_head = RatchetSecret::initial_ratchet_secret(Secret::from_slice(&[0; 32]));
         let restored: SenderRatchet = SerdeSenderRatchet::DualUse(SerdeDualUseRatchet {

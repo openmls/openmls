@@ -54,8 +54,8 @@ use serde::{Deserialize, Serialize};
 /// the same epoch in which they were generated. The number for `max_epochs` should be
 /// as low as possible.
 ///
-/// If the MaxEpochs policy is set to MaxEpochs(usize::MAX), if will be returned
-/// as KeepAll after deserialization due to backwards compatibility constraints.
+/// On 64-bit platforms, `MaxEpochs(usize::MAX)` serializes identically to
+/// `KeepAll` and deserializes as `KeepAll`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PastEpochDeletionPolicy {
     /// Keep at most `n` past epoch secrets.
@@ -79,11 +79,11 @@ impl Serialize for PastEpochDeletionPolicy {
     where
         S: serde::Serializer,
     {
-        let usize = match self {
-            Self::MaxEpochs(epochs) => *epochs,
-            Self::KeepAll => usize::MAX,
+        let value = match self {
+            Self::MaxEpochs(epochs) => *epochs as u64,
+            Self::KeepAll => u64::MAX,
         };
-        serializer.serialize_u64(usize as u64)
+        serializer.serialize_u64(value)
     }
 }
 
@@ -885,8 +885,9 @@ pub const MIXED_CIPHERTEXT_WIRE_FORMAT_POLICY: WireFormatPolicy = WireFormatPoli
 mod tests {
     use super::PastEpochDeletionPolicy;
 
-    #[cfg_attr(not(target_arch="wasm32"), test)]
-    #[cfg_attr(target_arch="wasm32", wasm_bindgen_test::wasm_bindgen_test)]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn past_epoch_deletion_policy_roundtrip() {
         for policy in [
             PastEpochDeletionPolicy::MaxEpochs(0),
@@ -898,14 +899,21 @@ mod tests {
             assert_eq!(deserialized, policy);
         }
 
-        // MaxEpochs(usize::MAX) is indistinguishable from KeepAll after serialization.
+        // On 64-bit platforms, MaxEpochs(usize::MAX) is indistinguishable from
+        // KeepAll after serialization.
         let json = serde_json::to_string(&PastEpochDeletionPolicy::MaxEpochs(usize::MAX)).unwrap();
         let deserialized: PastEpochDeletionPolicy = serde_json::from_str(&json).unwrap();
-        assert_eq!(deserialized, PastEpochDeletionPolicy::KeepAll);
+        let expected = if usize::BITS == 64 {
+            PastEpochDeletionPolicy::KeepAll
+        } else {
+            PastEpochDeletionPolicy::MaxEpochs(usize::MAX)
+        };
+        assert_eq!(deserialized, expected);
     }
 
-    #[cfg_attr(not(target_arch="wasm32"), test)]
-    #[cfg_attr(target_arch="wasm32", wasm_bindgen_test::wasm_bindgen_test)]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn past_epoch_deletion_policy_deserializes_plain_integer() {
         let deserialized: PastEpochDeletionPolicy = serde_json::from_str("42").unwrap();
         assert_eq!(deserialized, PastEpochDeletionPolicy::MaxEpochs(42));
@@ -915,8 +923,9 @@ mod tests {
         assert_eq!(deserialized, PastEpochDeletionPolicy::KeepAll);
     }
 
-    #[cfg_attr(not(target_arch="wasm32"), test)]
-    #[cfg_attr(target_arch="wasm32", wasm_bindgen_test::wasm_bindgen_test)]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn past_epoch_deletion_policy_deserializes_legacy_tagged_format() {
         // Externally tagged enum format used before 8bdba6f.
         let deserialized: PastEpochDeletionPolicy =

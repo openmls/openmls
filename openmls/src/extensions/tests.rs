@@ -18,7 +18,9 @@ use crate::{
     versions::ProtocolVersion,
 };
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn application_id() {
     // A raw application id extension
     let data = &[8u8, 1, 2, 3, 4, 5, 6, 6, 6];
@@ -36,7 +38,9 @@ fn application_id() {
 
 // Test adding an ApplicationId extension to the leaf node extensions
 // in an MlsGroupCreateConfig
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn application_id_in_leaf_node_extensions() {
     let extensions = Extensions::single(Extension::ApplicationId(ApplicationIdExtension::new(&[])))
         .expect("failed to create single-element extensions list");
@@ -48,7 +52,9 @@ fn application_id_in_leaf_node_extensions() {
 }
 
 // `Extensions::unknown()` has to find GREASE extensions, not only unknown ones.
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn grease_extension_is_available_through_unknown_getter() {
     const GREASE: u16 = 0x8A8A;
     let payload = vec![0xca, 0xfe];
@@ -64,7 +70,9 @@ fn grease_extension_is_available_through_unknown_getter() {
 
 // The per-context validators also run on deserialization, so they have to
 // accept GREASE wherever they accept an unknown extension type.
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn grease_extension_validators_match_unknown_handling() {
     const GREASE: u16 = 0x8A8A;
     let grease = Extension::Unknown(GREASE, UnknownExtension(vec![0xca, 0xfe]));
@@ -202,7 +210,9 @@ fn ratchet_tree_extension() {
     ));
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn required_capabilities() {
     // A raw required capabilities extension with the default values for openmls
     // (none).
@@ -524,7 +534,9 @@ fn unknown_extensions(n: usize) -> Vec<Extension> {
         .collect()
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn non_canonical_extension_types_are_not_serialized() {
     for extension_type in [
         ExtensionType::Unknown(1),
@@ -547,7 +559,9 @@ fn non_canonical_extension_types_are_not_serialized() {
 // extensions. Decoding must stay linear in that number, so this test would
 // take minutes with the previous quadratic duplicate check. There is no timing
 // assertion here because that would be flaky.
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn many_distinct_extensions_are_deserialized() {
     const NUM_EXTENSIONS: usize = 65_000;
 
@@ -564,7 +578,9 @@ fn many_distinct_extensions_are_deserialized() {
         .all(|e| matches!(e.extension_type(), ExtensionType::Unknown(_))));
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn duplicate_extensions_are_rejected() {
     let extension = Extension::ApplicationId(ApplicationIdExtension::new(b"Test"));
 
@@ -577,7 +593,9 @@ fn duplicate_extensions_are_rejected() {
 // Signature verification re-serializes the payload it verifies, so decoding
 // must hand back the extensions in exactly the order they arrived in. Sorting
 // or otherwise reordering them here breaks signature verification silently.
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn deserialization_preserves_extension_order() {
     // Deliberately not in ascending extension type order.
     let extensions = vec![

@@ -136,7 +136,9 @@ fn test_forward_secrecy() {
 }
 
 // Test if a sender ratchet overflow is caught
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn sender_ratchet_generation_overflow() {
     let provider = OpenMlsRustCrypto::default();
     let ciphersuite = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;

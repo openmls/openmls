@@ -640,7 +640,9 @@ fn key_package_version() {
 /// This is a plain `#[test]` (no provider/ciphersuite needed) so it runs on
 /// stable and directly exercises the decoder. Either `Ok` or `Err` is a pass;
 /// the only failure mode under test is a panic.
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn mls_message_in_deserialize_does_not_panic_on_length_mismatch() {
     use tls_codec::DeserializeBytes;
 

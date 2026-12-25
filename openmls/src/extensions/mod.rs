@@ -922,7 +922,9 @@ mod test {
 
     use crate::{ciphersuite::HpkePublicKey, extensions::*};
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn add() {
         let mut extensions: Extensions<AnyObject> = Extensions::default();
         extensions
@@ -937,7 +939,9 @@ mod test {
             .is_err());
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn grease_extension_type_mapping() {
         // A GREASE-valued extension must report a `Grease` extension type
         // (consistent with `ExtensionType::from(u16)`), not `Unknown`. Otherwise
@@ -952,7 +956,9 @@ mod test {
         assert_eq!(unknown.extension_type(), ExtensionType::Unknown(0xABCD));
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn grease_extension_must_be_declared_in_capabilities() {
         // GREASE does NOT bypass the capability check: a GREASE extension type is
         // "contained" only if it is advertised in the capabilities (RFC 9420:
@@ -978,7 +984,9 @@ mod test {
         assert!(!empty.contains_extension_type(&ExtensionType::Unknown(0xABCD)));
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn add_try_from() {
         // Create some extensions with different extension types and test that
         // duplicates are rejected. The extension content does not matter in this test.
@@ -1032,7 +1040,9 @@ mod test {
         }
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn ensure_ordering() {
         // Create some extensions with different extension types and test
         // that all permutations keep their order after being (de)serialized.
@@ -1053,7 +1063,9 @@ mod test {
         }
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn that_unknown_extensions_are_de_serialized_correctly() {
         let extension_types = [0x0000u16, 0x0A0A, 0x7A7A, 0xF100, 0xFFFF];
         let extension_datas = [vec![], vec![0], vec![1, 2, 3]];

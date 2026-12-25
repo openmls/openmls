@@ -264,7 +264,9 @@ impl TreeSize {
     }
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn tree_size() {
     assert_eq!(TreeSize::new(1).u32(), 1);
     assert_eq!(TreeSize::new(3).u32(), 3);
@@ -278,7 +280,9 @@ fn tree_size() {
 }
 
 /// Test if the leaf is in the left subtree.
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn test_leaf_is_left() {
     assert!(!TreeSize::new(1).leaf_is_left(LeafNodeIndex::new(0)));
 
@@ -460,7 +464,9 @@ pub(crate) fn is_node_in_tree(node_index: TreeNodeIndex, size: TreeSize) -> bool
     node_index.valid() && node_index.u32() < size.u32()
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn test_node_in_tree() {
     let tests = [(0u32, 3u32), (1, 3), (2, 5), (5, 7), (2, 11)];
     for test in tests.iter() {
@@ -471,7 +477,9 @@ fn test_node_in_tree() {
     }
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn test_node_not_in_tree() {
     let tests = [(3u32, 1u32), (13, 7)];
     for test in tests.iter() {
@@ -482,7 +490,9 @@ fn test_node_not_in_tree() {
     }
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn test_node_not_in_tree_wrapping() {
     let tests = [1u32 << 31, u32::MAX];
     for leaf in tests.iter() {

@@ -50,7 +50,9 @@ fn proposals_codec() {
     assert_eq!(proposal_or_ref, decoded.into());
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn add_proposal_checks_ciphersuite_before_signature() {
     let provider = &OpenMlsRustCrypto::default();
     let ciphersuite = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;

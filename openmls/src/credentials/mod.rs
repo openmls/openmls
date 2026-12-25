@@ -420,7 +420,9 @@ mod unit_tests {
 
     use super::{BasicCredential, Credential, CredentialType};
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn basic_credential_identity_and_codec() {
         const IDENTITY: &str = "identity";
         // Test the identity getter.
@@ -447,7 +449,9 @@ mod unit_tests {
     }
 
     /// Test the [`Credential`] with a custom credential.
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn custom_credential() {
         #[derive(
             Debug, Clone, PartialEq, Eq, TlsSize, TlsSerialize, TlsDeserialize, TlsDeserializeBytes,

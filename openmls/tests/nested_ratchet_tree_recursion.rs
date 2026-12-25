@@ -84,13 +84,17 @@ fn nested_tree(depth: usize) -> Vec<u8> {
     tree
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn depth_zero_tree_decodes() {
     let bytes = nested_tree(0);
     RatchetTreeIn::tls_deserialize_exact(&bytes).expect("plain single-leaf tree must decode");
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn shallow_nested_tree_returns_decode_error() {
     for depth in [1_usize, 2, 8] {
         let bytes = nested_tree(depth);
@@ -107,7 +111,9 @@ fn shallow_nested_tree_returns_decode_error() {
 /// recurses once per nesting level and this test aborts the process with a
 /// stack overflow instead of failing normally — which is still a loud CI
 /// signal.
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn deep_nested_tree_drives_decoder_recursion() {
     let bytes = nested_tree(2_000);
     assert!(
@@ -121,7 +127,9 @@ fn deep_nested_tree_drives_decoder_recursion() {
 /// broken inside that body, where the leaf extension lists reject a nested
 /// `ratchet_tree` before decoding it. This must hold no matter which entry
 /// point the bytes arrive through.
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn deep_nested_tree_via_raw_extension_entry_is_bounded() {
     let tree = nested_tree(2_000);
     let bytes = ratchet_tree_extension(&tree);

@@ -6,8 +6,9 @@
 
 use openmls::prelude::*;
 
-#[cfg_attr(not(target_arch="wasm32"), test)]
-#[cfg_attr(target_arch="wasm32", wasm_bindgen_test::wasm_bindgen_test)]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn capabilities_policy_is_nameable_through_the_prelude() {
     let _policies = [CapabilitiesPolicy::Reject, CapabilitiesPolicy::Widen];
 
@@ -24,8 +25,9 @@ fn capabilities_policy_is_nameable_through_the_prelude() {
         .build();
 }
 
-#[cfg_attr(not(target_arch="wasm32"), test)]
-#[cfg_attr(target_arch="wasm32", wasm_bindgen_test::wasm_bindgen_test)]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn leaf_node_build_error_is_matchable_through_the_prelude() {
     fn classify(e: &LeafNodeBuildError) -> &'static str {
         match e {

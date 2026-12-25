@@ -620,7 +620,9 @@ mod tests {
     /// Two instances built from the same `epoch_base_secret` and size must
     /// agree on the operation secret for the same coordinates and context,
     /// regardless of the order in which they derive.
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn cross_instance_agreement() {
         let (provider, epoch_id, mut tree_a, mut tree_b) = setup(8);
         let secret_a = tree_a
@@ -665,7 +667,9 @@ mod tests {
 
     /// Different generations, leaves, operation types, and contexts must all
     /// yield different operation secrets.
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn coordinates_and_context_bind_the_secret() {
         let (provider, epoch_id, mut tree_a, mut tree_b) = setup(8);
         let derive = |tree: &mut OperationSecretTree,
@@ -716,7 +720,9 @@ mod tests {
     /// first, generations 0 through 4 each still succeed exactly once, and
     /// re-asking for any consumed generation fails. Skipped derivations match
     /// an instance that derives in order.
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn out_of_order_derivation_and_consumption() {
         let (provider, epoch_id, mut tree_a, mut tree_b) = setup(4);
         let leaf = LeafNodeIndex::new(0);
@@ -805,7 +811,9 @@ mod tests {
 
     /// The "next own operation" method yields sequential generations whose
     /// secrets match what a second instance derives positionally.
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn next_operation_secret_advances_sequentially() {
         let (provider, epoch_id, mut tree_a, mut tree_b) = setup(4);
         let leaf = LeafNodeIndex::new(1);
@@ -842,7 +850,9 @@ mod tests {
     /// some skipped) preserves behavior: the round-tripped tree still serves
     /// retained skipped generations, still refuses consumed ones, and
     /// continues at the right head generation.
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn serde_roundtrip_preserves_ratchet_state() {
         let (provider, epoch_id, mut tree_a, mut tree_b) = setup(4);
         let leaf = LeafNodeIndex::new(2);
@@ -936,7 +946,9 @@ mod tests {
     /// A generation more than [`MAXIMUM_FORWARD_DISTANCE`] beyond the head is
     /// rejected without advancing the head: the next own operation still
     /// allocates generation 0.
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn forward_distance_bound_rejects_without_advancing() {
         let (provider, epoch_id, mut tree_a, _tree_b) = setup(4);
         let leaf = LeafNodeIndex::new(0);
@@ -970,7 +982,9 @@ mod tests {
     }
 
     /// A generation exactly at the forward-distance limit succeeds.
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn forward_distance_boundary_succeeds() {
         let (provider, epoch_id, mut tree_a, _tree_b) = setup(4);
         let leaf = LeafNodeIndex::new(0);
@@ -1004,7 +1018,9 @@ mod tests {
     /// evicts the oldest retained entries first: the evicted generation fails
     /// as consumed, while the oldest generation still within the window is
     /// served exactly once and agrees with an in-order instance.
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn skipping_beyond_tolerance_evicts_oldest() {
         let (provider, epoch_id, mut tree_a, mut tree_b) = setup(4);
         let leaf = LeafNodeIndex::new(0);

@@ -4187,7 +4187,9 @@ fn expect_application_message(processed: openmls::prelude::ProcessedMessage, exp
 
 /// The echo of a confirmed own send surfaces as an own message even when a
 /// sibling's message at a later generation was decrypted first.
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn confirmed_own_echo_after_newer_sibling_message_is_own_message() {
     let VcSiblingPair {
         alice_a_provider,
@@ -4236,7 +4238,9 @@ fn confirmed_own_echo_after_newer_sibling_message_is_own_message() {
 /// A sibling's message that fell out of the receive window before it was
 /// processed fails as too old. It must not pass as an own message, since the
 /// receiver never saw its content.
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn unprocessed_sibling_message_outside_receive_window_fails() {
     let no_out_of_order_tolerance = MlsGroupJoinConfig::builder()
         .wire_format_policy(PURE_PLAINTEXT_WIRE_FORMAT_POLICY)
@@ -4277,7 +4281,9 @@ fn unprocessed_sibling_message_outside_receive_window_fails() {
 
 /// A second delivery of a sibling's message fails as a reused secret, like a
 /// duplicate from any other member.
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn repeated_sibling_message_is_secret_reuse() {
     let VcSiblingPair {
         alice_a_provider,
@@ -4312,7 +4318,9 @@ fn repeated_sibling_message_is_secret_reuse() {
 /// A corrupted copy of a sibling's message leaves the generation's secret in
 /// place. The intact original then decrypts as the sibling's message and must
 /// not pass as an own message.
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn corrupted_copy_of_sibling_message_does_not_mask_original() {
     use openmls::prelude::MlsMessageIn;
     use tls_codec::Deserialize as _;
@@ -4382,7 +4390,9 @@ fn emulator_sender_leaf_index_none_without_binding() {
 
 /// A higher-level group with an emulation binding must not send with a
 /// random reuse guard if the bound derivation epoch state is missing.
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn bound_group_fails_closed_when_derivation_state_missing_on_send() {
     let ciphersuite =
         openmls_traits::types::Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
@@ -4475,7 +4485,9 @@ fn bound_group_fails_closed_when_derivation_state_missing_on_send() {
     );
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn aged_out_binding_releases_derivation_epoch_state() {
     let ciphersuite =
         openmls_traits::types::Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
@@ -4569,7 +4581,9 @@ fn aged_out_binding_releases_derivation_epoch_state() {
 /// On a group bound to a derivation epoch, `create_unconfirmed_message`
 /// returns a generation ID, and consecutive ratchet generations produce
 /// distinct generation IDs.
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn create_unconfirmed_message_returns_generation_id_when_bound() {
     let ciphersuite =
         openmls_traits::types::Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
@@ -4616,7 +4630,9 @@ fn create_unconfirmed_message_returns_generation_id_when_bound() {
 /// operation secret. A leaf that supports `AppDataDictionary` but does not
 /// list `VC_COMPONENT_ID` is rejected at the builder step rather than at
 /// `build`, so no generation is burned on this deterministic failure.
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn vc_emulation_rejects_misconfigured_leaf_before_allocating() {
     let ciphersuite =
         openmls_traits::types::Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
@@ -4721,7 +4737,9 @@ fn vc_operations_reject_a_group_without_a_derivation_epoch() {
 /// use the
 /// emulation ciphersuite, while the generated update path remains in the
 /// higher-level group's ciphersuite.
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn reuse_guard_recovery_across_mismatched_ciphersuites() {
     let _ = pretty_env_logger::try_init();
     let higher_level_ciphersuite =
@@ -4816,7 +4834,9 @@ fn process_and_merge_commit<P: OpenMlsProvider>(
 /// Alice clients share the main-group leaf and a two-member emulation group,
 /// so the emulation group can advance epochs with commits the sibling
 /// processes through its own leaf.
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn vc_binding_is_kept_per_epoch_for_delayed_messages() {
     let ciphersuite =
         openmls_traits::types::Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
@@ -4966,7 +4986,9 @@ fn vc_binding_is_kept_per_epoch_for_delayed_messages() {
 /// the emulation binding of the previous epoch must carry forward to the new
 /// epoch: the sender keeps deriving deterministic reuse guards and the
 /// sibling keeps attributing them.
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn vc_binding_carries_forward_across_foreign_commits() {
     let ciphersuite =
         openmls_traits::types::Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
