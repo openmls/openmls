@@ -129,7 +129,7 @@ impl PublicGroup {
         let proposal_queue = ProposalQueue::from_committed_proposals(
             ciphersuite,
             crypto,
-            commit.proposals.as_slice().to_vec(),
+            commit.proposals.to_vec(),
             self.proposal_store(),
             sender,
         )
