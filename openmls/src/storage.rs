@@ -225,7 +225,9 @@ mod test {
     impl Key<V_TEST> for ProposalRef {}
     impl type_traits::HashReference<V_TEST> for ProposalRef {}
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn key_packages_key_upgrade() {
         const CIPHERSUITE: Ciphersuite =
             Ciphersuite::MLS_128_DHKEMX25519_CHACHA20POLY1305_SHA256_Ed25519;

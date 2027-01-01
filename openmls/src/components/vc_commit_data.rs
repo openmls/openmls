@@ -214,7 +214,9 @@ mod tests {
         .expect("one new_derivation_epoch action is valid")
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn vc_commit_data_roundtrip() {
         let commit_data = full_commit_data();
 
@@ -230,7 +232,9 @@ mod tests {
         );
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn vc_commit_data_new_rejects_two_new_derivation_epochs() {
         let err = VirtualClientCommitData::new(vec![
             VirtualClientAction::NewDerivationEpoch,
@@ -241,7 +245,9 @@ mod tests {
         assert_eq!(err, VcCommitDataError::MultipleNewDerivationEpochs);
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn vc_commit_data_deserialize_rejects_two_new_derivation_epochs() {
         // Hand-craft bytes the constructor would refuse to produce: two
         // `new_derivation_epoch` actions.
@@ -257,7 +263,9 @@ mod tests {
         }
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn vc_action_deserialize_rejects_reserved_and_unknown_types() {
         for discriminant in [0x00u8, 0x03, 0xff] {
             let err = VirtualClientAction::tls_deserialize_exact_bytes(&[discriminant])
@@ -269,7 +277,9 @@ mod tests {
         }
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn vc_commit_data_safe_aad_item_roundtrip() {
         let commit_data = full_commit_data();
 
@@ -280,7 +290,9 @@ mod tests {
         assert_eq!(parsed, commit_data);
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn vc_commit_data_from_item_data_rejects_trailing_bytes() {
         let mut data = full_commit_data()
             .to_safe_aad_item()

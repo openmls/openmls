@@ -234,7 +234,9 @@ fn build_nested_ratchet_tree_frankenstein(depth: usize) -> Vec<u8> {
     tree.tls_serialize_detached().unwrap()
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn builder_matches_frankenstein_wire_format() {
     for depth in 0..=4 {
         let hand = build_nested_ratchet_tree(depth);
@@ -246,7 +248,9 @@ fn builder_matches_frankenstein_wire_format() {
     }
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn valid_ratchet_tree_still_decodes() {
     // The base tree (a single leaf with no extensions) is structurally valid and
     // must still deserialize successfully.
@@ -258,7 +262,9 @@ fn valid_ratchet_tree_still_decodes() {
     );
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn shallow_nesting_returns_err_not_panic() {
     // A `ratchet_tree` extension is not permitted inside a leaf node, so the
     // leaf-node context validation rejects it before its body is read. The
@@ -293,7 +299,9 @@ const REPRO_DEPTH: usize = 100_000;
 /// size.
 const REPRO_CHILD_STACK: usize = 256 * 1024;
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn deeply_nested_ratchet_tree_does_not_overflow_the_stack() {
     // Child branch: perform the real decode and report what it returned.
     if std::env::var(CHILD_ENV).is_ok() {

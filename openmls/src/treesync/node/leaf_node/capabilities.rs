@@ -586,7 +586,9 @@ mod tests {
         versions::ProtocolVersion,
     };
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn that_unknown_capabilities_are_de_serialized_correctly() {
         let versions = vec![ProtocolVersion::Mls10, ProtocolVersion::Other(999)];
         let ciphersuites = vec![
@@ -637,7 +639,9 @@ mod tests {
         assert_eq!(expected, got);
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn for_provider_advertises_exactly_the_supported_ciphersuites() {
         let crypto = openmls_rust_crypto::RustCrypto::default();
         let capabilities = Capabilities::for_provider(&crypto);

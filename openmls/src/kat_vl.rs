@@ -50,7 +50,9 @@ fn run_test_vector(element: TestElement) -> Result<(), String> {
     Ok(())
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn read_test_vectors_deserialize() {
     let _ = pretty_env_logger::try_init();
     log::debug!("Reading test vectors ...");
@@ -58,6 +60,12 @@ fn read_test_vectors_deserialize() {
     let tests: Vec<TestElement> = read_json!("../test_vectors/deserialization.json");
 
     for test_vector in tests {
+        #[cfg(target_arch = "wasm32")]
+        if test_vector.length > 64 * 1024 * 1024 {
+            log::debug!("Skipping test vector requiring a 1 GiB allocation on Wasm.");
+            continue;
+        }
+
         match run_test_vector(test_vector) {
             Ok(_) => {}
             Err(e) => panic!("Error while checking deserialization test vector.\n{e:?}"),

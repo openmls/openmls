@@ -185,7 +185,9 @@ pub fn run_test_vector(test_vector: TreeMathTestVector) -> Result<(), TmTestVect
     Ok(())
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn read_test_vectors_tm() {
     let tests: Vec<TreeMathTestVector> = read_json!("../../../test_vectors/tree-math.json");
     for test_vector in tests {

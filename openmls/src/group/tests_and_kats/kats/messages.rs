@@ -579,7 +579,9 @@ pub fn run_test_vector(tv: MessagesTestVector) -> Result<(), EncodingMismatch> {
     Ok(())
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn read_test_vectors_messages() {
     let tests: Vec<MessagesTestVector> = read_json!("../../../../test_vectors/messages.json");
 

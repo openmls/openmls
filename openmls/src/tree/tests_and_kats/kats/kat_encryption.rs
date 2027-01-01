@@ -808,7 +808,9 @@ pub async fn run_test_vector(
     Ok(())
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn read_test_vectors_encryption() {
     let _ = pretty_env_logger::try_init();
     log::debug!("Reading test vectors ...");

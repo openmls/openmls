@@ -2270,6 +2270,7 @@ dependencies = [
  "serde_json",
  "thiserror",
  "tls_codec",
+ "wasm-bindgen-test",
  "web-time",
  "zeroize",
 ]

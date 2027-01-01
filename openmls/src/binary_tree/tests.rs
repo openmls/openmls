@@ -10,7 +10,9 @@ use super::{
     LeafNodeIndex,
 };
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn test_tree_basics() {
     // Test tree creation: Wrong number of nodes.
     let mut nodes = vec![TreeNode::leaf(1), TreeNode::parent(0)];
@@ -57,7 +59,9 @@ fn test_tree_basics() {
     assert_eq!(vec![(LeafNodeIndex::new(0), &1)], leaves3);
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn test_diff_merging() {
     let mut tree = MlsBinaryTree::new(vec![
         TreeNode::leaf(2),
@@ -149,7 +153,9 @@ fn test_diff_merging() {
     assert_eq!(tree, original_tree);
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn test_diff_iter() {
     let nodes = (0..101)
         .map(|i| {
@@ -181,7 +187,9 @@ fn test_diff_iter() {
     }
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn test_diff_mutable_access_after_manipulation() {
     let nodes = (0..101)
         .map(|i| {
@@ -213,7 +221,9 @@ fn test_diff_mutable_access_after_manipulation() {
     assert_eq!(direct_path, vec![&888, &888, &888, &888, &888, &888])
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn diff_leaf_access() {
     // We want to test if leaf access works correctly in a diff. In particular,
     // we want to ensure that if we access outside of the diff (but inside of
@@ -240,7 +250,9 @@ fn diff_leaf_access() {
     assert_eq!(leaf_outside_of_diff, &0)
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn diff_regrow_after_shrink() {
     // Shrinking a diff and growing it again must not bring back nodes of the
     // original tree that were outside the shrunk tree.
@@ -279,7 +291,9 @@ fn diff_regrow_after_shrink() {
     assert_eq!(tree.parent_by_index(ParentNodeIndex::new(2)), &0);
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn test_from_components() {
     let leaf_nodes = vec![1u32, 2, 3, 4];
     let parent_nodes = vec![10u32, 20, 30];

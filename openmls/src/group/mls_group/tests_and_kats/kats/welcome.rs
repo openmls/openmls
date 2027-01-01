@@ -42,7 +42,6 @@ use crate::{
     test_utils::*,
 };
 
-const TEST_VECTOR_PATH_READ: &str = "test_vectors/welcome.json";
 // TODO(#1279)
 // const TEST_VECTOR_PATH_WRITE: &str = "test_vectors/welcome-new.json";
 // const NUM_TESTS: usize = 100;
@@ -70,9 +69,12 @@ pub struct WelcomeTestVector {
     welcome: Vec<u8>,
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn test_read_vectors() {
-    let test_vectors: Vec<WelcomeTestVector> = read(TEST_VECTOR_PATH_READ);
+    let test_vectors: Vec<WelcomeTestVector> =
+        read_json!("../../../../../test_vectors/welcome.json");
 
     for (i, test_vector) in test_vectors.into_iter().enumerate() {
         println!("# {i:04}");

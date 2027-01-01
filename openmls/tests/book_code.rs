@@ -9,7 +9,9 @@ use openmls_test::openmls_test;
 use openmls_traits::{signatures::Signer, types::SignatureScheme};
 use treesync::LeafNodeParameters;
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn create_provider_rust_crypto() {
     // ANCHOR: create_provider_rust_crypto
     let provider: OpenMlsRustCrypto = OpenMlsRustCrypto::default();

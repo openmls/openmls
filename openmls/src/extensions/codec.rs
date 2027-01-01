@@ -223,7 +223,9 @@ mod tests {
         extensions
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn known_extensions_round_trip() {
         for (extension_type, payload) in known_extensions() {
             let serialized = serialize_extension(extension_type, payload);
@@ -232,7 +234,9 @@ mod tests {
         }
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn known_extensions_reject_trailing_payload_bytes() {
         for (extension_type, mut payload) in known_extensions() {
             payload.extend([0xa5, 0x5a]);
@@ -245,7 +249,9 @@ mod tests {
     }
 
     #[cfg(feature = "extensions-draft")]
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn app_data_dictionary_uses_exact_payload_decoding() {
         use crate::extensions::AppDataDictionary;
 
@@ -263,7 +269,9 @@ mod tests {
         );
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn opaque_extensions_round_trip_arbitrary_payload() {
         let payload = vec![0x00, 0xff, 0x01, 0xfe, 0x80];
         for extension_type in [

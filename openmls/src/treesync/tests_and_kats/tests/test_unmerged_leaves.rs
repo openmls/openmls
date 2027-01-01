@@ -4,7 +4,9 @@ use tls_codec::{Deserialize, Serialize};
 
 // Verifies that when we add an unmerged leaf to an UnmergedLeaves struct, the
 // list remains sorted.
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn test_insert_unmerged_leaf() {
     let mut unmerged_leaves = UnmergedLeaves::new();
 
@@ -30,7 +32,9 @@ fn test_insert_unmerged_leaf() {
 
 // Verify that we cannot successfully deserialize an UnmergedLeaves struct that
 // has an unsorted list.
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn test_deserialize_unsorted_unmerged_leaves() {
     let mut unmerged_leaves = UnmergedLeaves::new();
 
@@ -56,7 +60,9 @@ fn test_deserialize_unsorted_unmerged_leaves() {
 
 // Verify that we can successfully deserialize an UnmergedLeaves struct that has
 // a sorted list.
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn test_deserialize_sorted_unmerged_leaves() {
     let mut unmerged_leaves = UnmergedLeaves::new();
 

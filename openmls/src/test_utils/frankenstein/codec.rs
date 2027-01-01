@@ -354,7 +354,9 @@ mod tests {
         proposals
     }
 
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn proposal_length_matches_serialization() {
         for proposal in proposals() {
             let serialized = proposal.tls_serialize_detached().unwrap();
@@ -372,7 +374,9 @@ mod tests {
 
     /// A wrong length breaks any enclosing struct that writes a length prefix,
     /// so exercise a proposal nested in a commit as well.
-    #[test]
+    #[cfg(test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn commit_with_a_custom_proposal_round_trips() {
         let commit = FrankenCommit {
             proposals: vec![FrankenProposalOrRef::Proposal(FrankenProposal::Custom(

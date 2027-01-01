@@ -45,7 +45,9 @@ fn create_credential(identity: &[u8]) -> (CredentialWithKey, SignatureKeyPair) {
     )
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn test_grease_proposals_in_capabilities() {
     // Test that GREASE proposal types in capabilities don't break validation
 
@@ -105,7 +107,9 @@ fn test_grease_proposals_in_capabilities() {
         .expect("Failed to merge commit");
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn test_grease_extensions_in_capabilities() {
     // Test that GREASE extension types in capabilities don't break validation
 
@@ -129,7 +133,9 @@ fn test_grease_extensions_in_capabilities() {
         .expect("Failed to create group with GREASE extensions");
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn test_grease_credentials_in_capabilities() {
     // Test that GREASE credential types in capabilities don't break validation
 
@@ -158,14 +164,18 @@ fn test_grease_credentials_in_capabilities() {
 // filtering GREASE ciphersuites is tested through the unit tests in the
 // capabilities module.
 /*
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn test_grease_ciphersuites_in_capabilities() {
     // Would test that GREASE ciphersuites in capabilities don't break validation
     // Requires test-only API to set ciphersuites
 }
 */
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn test_multiple_grease_values_filtered() {
     // Test that multiple GREASE values in the same capability list are all filtered
 
@@ -244,7 +254,9 @@ fn test_multiple_grease_values_filtered() {
         .expect("Failed to merge commit");
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn test_grease_value_validation() {
     // Test the basic GREASE value detection
     use openmls::grease::is_grease_value;
@@ -274,7 +286,9 @@ fn test_grease_value_validation() {
     assert!(!is_grease_value(0xFFFF));
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn test_grease_type_detection() {
     // Test that is_grease() methods work correctly
 
@@ -302,7 +316,9 @@ fn test_grease_type_detection() {
     .is_grease());
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn test_grease_not_automatically_injected_in_key_packages() {
     // Test that KeyPackages do NOT automatically include GREASE values
     // (library users must opt-in via with_grease())
@@ -349,7 +365,9 @@ fn test_grease_not_automatically_injected_in_key_packages() {
     );
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn test_grease_injection_via_with_grease() {
     // Test that with_grease() correctly adds GREASE values to capabilities
 
@@ -399,7 +417,9 @@ fn test_grease_injection_via_with_grease() {
     );
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn test_grease_not_automatically_injected_in_groups() {
     // Test that MlsGroups do NOT automatically include GREASE values
     // (library users must opt-in via with_grease())
@@ -445,7 +465,9 @@ fn test_grease_not_automatically_injected_in_groups() {
     );
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn test_grease_injection_in_groups_via_with_grease() {
     // Test that with_grease() correctly adds GREASE values to MlsGroup capabilities
 
@@ -494,7 +516,9 @@ fn test_grease_injection_in_groups_via_with_grease() {
     );
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn test_grease_ciphersuite_rejected_in_wire_position() {
     let provider = OpenMlsRustCrypto::default();
     let (credential, signer) = create_credential(b"Alice");

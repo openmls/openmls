@@ -26,7 +26,9 @@ fn load_statements(filename: &str) -> String {
 /// - Ensure that the values were deserialized correctly into the new format
 /// - Check the serialization/deserialization of this MessageSecretsStore, both before and after
 ///   making additional changes
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn test_storage_compatibility() {
     {
         // load SQL statements
@@ -77,7 +79,9 @@ fn test_storage_compatibility() {
 }
 
 /// Test that `MessageSecrets` is correctly serialized and deserialized
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn test_serialize_deserialize() {
     // set up a basic provider
     let provider = openmls_libcrux_crypto::Provider::default();

@@ -33,7 +33,9 @@ pub(crate) fn key_package(
 }
 
 /// Ensure that invalid leaf node extensions cannot be added to the KeyPackage
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn key_package_builder_leaf_node_extensions_validation() {
     // create an extension that is invalid in the leaf node
     let extension = Extension::ExternalSenders(ExternalSendersExtension::new());
@@ -51,7 +53,9 @@ fn key_package_builder_leaf_node_extensions_validation() {
     );
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn key_package_rejects_unsupported_ciphersuite() {
     use crate::test_utils::restricted_provider::RestrictedProvider;
 

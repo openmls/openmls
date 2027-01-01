@@ -156,7 +156,9 @@ fn that_commit_secret_is_derived_from_end_of_update_path_not_root() {
 }
 
 /// Test the validation of the leaf node extension types.
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn leaf_node_params_extension_validation() {
     // create an extension that is invalid in the leaf node
     let extension = Extension::ExternalSenders(ExternalSendersExtension::new());

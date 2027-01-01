@@ -2,7 +2,9 @@ use tls_codec::{Deserialize, Serialize};
 
 use super::*;
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn test_protocol_version() {
     use crate::versions::ProtocolVersion;
     let mls10_version = ProtocolVersion::Mls10;
@@ -25,13 +27,17 @@ fn test_protocol_version() {
     assert_eq!(u16::from_be_bytes(default_e[0..2].try_into().unwrap()), 999);
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn non_canonical_protocol_version_is_not_serialized() {
     use crate::versions::ProtocolVersion;
     assert!(ProtocolVersion::Other(1).tls_serialize_detached().is_err());
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn non_canonical_credential_types_are_not_serialized() {
     for credential_type in [
         CredentialType::Other(1),
@@ -50,7 +56,9 @@ fn non_canonical_credential_types_are_not_serialized() {
     assert!(!CredentialType::Grease(0x1234).is_grease());
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 fn that_unknown_credential_types_are_de_serialized_correctly() {
     // Use non-GREASE unknown values for testing (GREASE values have pattern 0x_A_A)
     let credential_types = [0x0000u16, 0x0B0B, 0x7C7C, 0xF000, 0xFFFF];
