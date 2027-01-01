@@ -26,6 +26,8 @@ use openmls_traits::{
     signatures::Signer,
     types::{Ciphersuite, CryptoError},
 };
+#[cfg(not(target_arch = "wasm32"))]
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use tls_codec::{TlsDeserialize, TlsDeserializeBytes, TlsSerialize, TlsSize};
@@ -158,58 +160,69 @@ impl RatchetTree {
             Some(Some(_)) => {
                 // The ratchet tree is not empty, i.e., has a last node, and the last node is not blank.
 
-                // Verify the nodes.
+                // Verify the nodes, the leaves in parallel outside of wasm32.
                 // https://validation.openmls.tech/#valn1407
-                let mut verified_nodes = Vec::new();
-                for (index, node) in nodes.into_iter().enumerate() {
-                    let verified_node = match (index % 2, node) {
-                        // Even indices must be leaf nodes.
-                        (0, Some(NodeIn::LeafNode(leaf_node))) => {
-                            let tree_position = TreePosition::new(
-                                group_id.clone(),
-                                LeafNodeIndex::new((index / 2) as u32),
-                            );
-                            let verifiable_leaf_node = leaf_node.into_verifiable_leaf_node();
-                            let signature_key = verifiable_leaf_node
-                                .signature_key()
-                                .clone()
-                                .into_signature_public_key_enriched(
-                                    ciphersuite.signature_algorithm(),
-                                );
-                            Some(Node::leaf_node(match verifiable_leaf_node {
-                                VerifiableLeafNode::KeyPackage(leaf_node) => leaf_node
-                                    .verify(crypto, &signature_key)
-                                    .map_err(|_| RatchetTreeError::InvalidNodeSignature)?,
-                                VerifiableLeafNode::Update(mut leaf_node) => {
-                                    leaf_node.add_tree_position(tree_position);
-                                    leaf_node
-                                        .verify(crypto, &signature_key)
-                                        .map_err(|_| RatchetTreeError::InvalidNodeSignature)?
-                                }
-                                VerifiableLeafNode::Commit(mut leaf_node) => {
-                                    leaf_node.add_tree_position(tree_position);
-                                    leaf_node
-                                        .verify(crypto, &signature_key)
-                                        .map_err(|_| RatchetTreeError::InvalidNodeSignature)?
-                                }
-                            }))
-                        }
-                        // Odd indices must be parent nodes.
-                        (1, Some(NodeIn::ParentNode(parent_node))) => {
-                            Some(Node::ParentNode(parent_node))
-                        }
-                        // Blank nodes.
-                        (_, None) => None,
-                        // All other cases are invalid.
-                        _ => {
-                            return Err(RatchetTreeError::WrongNodeType);
-                        }
-                    };
-                    verified_nodes.push(verified_node);
-                }
+                #[cfg(not(target_arch = "wasm32"))]
+                let nodes = nodes.into_par_iter();
+                #[cfg(target_arch = "wasm32")]
+                let nodes = nodes.into_iter();
+                let results: Vec<_> = nodes
+                    .enumerate()
+                    .map(|(index, node)| {
+                        Self::verify_node(ciphersuite, crypto, group_id, index, node)
+                    })
+                    .collect();
+                // The first error by position, as a serial pass would return.
+                let verified_nodes = results.into_iter().collect::<Result<Vec<_>, _>>()?;
                 Ok(Self::trimmed(verified_nodes))
             }
         }
+    }
+
+    /// Verify the node at `index` of a ratchet tree, with the signature of a leaf node.
+    fn verify_node(
+        ciphersuite: Ciphersuite,
+        crypto: &impl OpenMlsCrypto,
+        group_id: &GroupId,
+        index: usize,
+        node: Option<NodeIn>,
+    ) -> Result<Option<Node>, RatchetTreeError> {
+        let verified_node = match (index % 2, node) {
+            // Even indices must be leaf nodes.
+            (0, Some(NodeIn::LeafNode(leaf_node))) => {
+                let tree_position =
+                    TreePosition::new(group_id.clone(), LeafNodeIndex::new((index / 2) as u32));
+                let verifiable_leaf_node = leaf_node.into_verifiable_leaf_node();
+                let signature_key = verifiable_leaf_node
+                    .signature_key()
+                    .clone()
+                    .into_signature_public_key_enriched(ciphersuite.signature_algorithm());
+                Some(Node::leaf_node(match verifiable_leaf_node {
+                    VerifiableLeafNode::KeyPackage(leaf_node) => leaf_node
+                        .verify(crypto, &signature_key)
+                        .map_err(|_| RatchetTreeError::InvalidNodeSignature)?,
+                    VerifiableLeafNode::Update(mut leaf_node) => {
+                        leaf_node.add_tree_position(tree_position);
+                        leaf_node
+                            .verify(crypto, &signature_key)
+                            .map_err(|_| RatchetTreeError::InvalidNodeSignature)?
+                    }
+                    VerifiableLeafNode::Commit(mut leaf_node) => {
+                        leaf_node.add_tree_position(tree_position);
+                        leaf_node
+                            .verify(crypto, &signature_key)
+                            .map_err(|_| RatchetTreeError::InvalidNodeSignature)?
+                    }
+                }))
+            }
+            // Odd indices must be parent nodes.
+            (1, Some(NodeIn::ParentNode(parent_node))) => Some(Node::ParentNode(parent_node)),
+            // Blank nodes.
+            (_, None) => None,
+            // All other cases are invalid.
+            _ => return Err(RatchetTreeError::WrongNodeType),
+        };
+        Ok(verified_node)
     }
 
     /// Returns an iterator over all nodes in the ratchet tree.
@@ -1033,6 +1046,51 @@ mod test {
             )
             .is_ok();
             assert_eq!(got, expected);
+        }
+    }
+
+    #[openmls_test::openmls_test]
+    fn test_ratchet_tree_reports_the_first_fault() {
+        use tls_codec::{Deserialize as _, Serialize as _};
+
+        let provider = &Provider::default();
+        let (key_package, _, _) = crate::key_packages::tests::key_package(ciphersuite, provider);
+        let leaf = NodeIn::from(Node::leaf_node(LeafNode::from(key_package)));
+        // The signature is the last field of a leaf node.
+        let mut bytes = leaf.tls_serialize_detached().unwrap();
+        *bytes.last_mut().unwrap() ^= 1;
+        let bad_signature = NodeIn::tls_deserialize_exact(bytes).unwrap();
+
+        // A tree of 8 leaves and blank parents, with some nodes replaced.
+        let tree = |replaced: &[(usize, &NodeIn)]| {
+            let mut nodes: Vec<_> = (0..15)
+                .map(|i| (i % 2 == 0).then(|| leaf.clone()))
+                .collect();
+            for (index, node) in replaced {
+                nodes[*index] = Some((*node).clone());
+            }
+            nodes
+        };
+        let tests = [
+            (tree(&[]), None),
+            (
+                tree(&[(14, &bad_signature)]),
+                Some(RatchetTreeError::InvalidNodeSignature),
+            ),
+            (
+                tree(&[(2, &bad_signature), (9, &leaf)]),
+                Some(RatchetTreeError::InvalidNodeSignature),
+            ),
+            (
+                tree(&[(3, &leaf), (12, &bad_signature)]),
+                Some(RatchetTreeError::WrongNodeType),
+            ),
+        ];
+
+        let group_id = GroupId::random(provider.crypto());
+        for (nodes, expected) in tests {
+            let got = RatchetTree::try_from_nodes(ciphersuite, provider.crypto(), nodes, &group_id);
+            assert_eq!(got.err(), expected);
         }
     }
 

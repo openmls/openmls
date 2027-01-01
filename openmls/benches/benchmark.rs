@@ -3,7 +3,7 @@ extern crate criterion;
 extern crate openmls;
 extern crate rand;
 
-use criterion::{measurement::WallTime, BenchmarkGroup, BenchmarkId, Criterion};
+use criterion::{measurement::WallTime, BenchmarkGroup, BenchmarkId, Criterion, SamplingMode};
 use openmls::prelude::*;
 use openmls_basic_credential::SignatureKeyPair;
 use openmls_rust_crypto::OpenMlsRustCrypto;
@@ -287,6 +287,78 @@ fn create_commit(
     }
 }
 
+/// Returns the ratchet tree and group ID of a group with `members` members.
+fn large_group_tree(
+    provider: &impl OpenMlsProvider,
+    ciphersuite: Ciphersuite,
+    members: usize,
+) -> (RatchetTreeIn, GroupId) {
+    let credential_with_key = |identity: String, signer: &SignatureKeyPair| CredentialWithKey {
+        credential: BasicCredential::new(identity.into()).into(),
+        signature_key: signer.to_public_vec().into(),
+    };
+
+    let alice_signer = SignatureKeyPair::new(ciphersuite.signature_algorithm()).unwrap();
+    let mut alice_group = MlsGroup::new(
+        provider,
+        &alice_signer,
+        &MlsGroupCreateConfig::builder()
+            .ciphersuite(ciphersuite)
+            .build(),
+        credential_with_key("Alice".into(), &alice_signer),
+    )
+    .expect("An unexpected error occurred.");
+
+    let key_packages: Vec<KeyPackage> = (1..members)
+        .map(|i| {
+            let signer = SignatureKeyPair::new(ciphersuite.signature_algorithm()).unwrap();
+            KeyPackage::builder()
+                .build(
+                    ciphersuite,
+                    provider,
+                    &signer,
+                    credential_with_key(format!("Member {i}"), &signer),
+                )
+                .expect("An unexpected error occurred.")
+                .key_package()
+                .clone()
+        })
+        .collect();
+    alice_group
+        .add_members(provider, &alice_signer, &key_packages)
+        .expect("Could not add members to group");
+    alice_group
+        .merge_pending_commit(provider)
+        .expect("error merging pending commit");
+
+    (
+        alice_group.export_ratchet_tree().into(),
+        alice_group.group_id().clone(),
+    )
+}
+
+fn verify_ratchet_tree(
+    group: &mut BenchmarkGroup<'_, WallTime>,
+    provider_name: &str,
+    provider: &impl OpenMlsProvider,
+) {
+    for &ciphersuite in provider.crypto().supported_ciphersuites().iter() {
+        // Built on first use, so that filtering out this benchmark skips it.
+        let tree = std::cell::OnceCell::new();
+        group.bench_function(bench_id(provider_name, ciphersuite), |b| {
+            let (tree, group_id) =
+                tree.get_or_init(|| large_group_tree(provider, ciphersuite, 1000));
+            b.iter_with_setup(
+                || tree.clone(),
+                |tree| {
+                    tree.into_verified(ciphersuite, provider.crypto(), group_id)
+                        .expect("An unexpected error occurred.")
+                },
+            );
+        });
+    }
+}
+
 /// Runs `bench` against a criterion group named `name`.
 ///
 /// All providers have to be benchmarked into the same open group: criterion
@@ -328,6 +400,12 @@ fn criterion_benchmark(c: &mut Criterion) {
         create_commit(group, "RustCrypto", &rust_crypto);
         #[cfg(feature = "libcrux-provider")]
         create_commit(group, "libcrux", &libcrux);
+    });
+    bench_group(c, "Verify a ratchet tree of 1000 members", |group| {
+        group.sample_size(10).sampling_mode(SamplingMode::Flat);
+        verify_ratchet_tree(group, "RustCrypto", &rust_crypto);
+        #[cfg(feature = "libcrux-provider")]
+        verify_ratchet_tree(group, "libcrux", &libcrux);
     });
 }
 
