@@ -7,32 +7,16 @@ use openmls_traits::{crypto::OpenMlsCrypto, signatures::Signer, storage::Storage
 use tls_codec::Serialize as _;
 
 use crate::{
-    binary_tree::LeafNodeIndex,
-    ciphersuite::{signable::Signable as _, Secret},
-    extensions::Extensions,
-    framing::{FramingParameters, WireFormat},
-    group::{
-        diff::compute_path::{CommitType, PathComputationResult},
-        CommitBuilderStageError, CreateCommitError, Extension, ExternalPubExtension, GroupContext,
-        GroupEpoch, GroupId, LeafNodeLifetimePolicy, ProposalQueue, ProposalQueueError,
-        QueuedProposal, RatchetTreeExtension, StagedCommit, WireFormatPolicy,
-    },
-    key_packages::KeyPackage,
-    messages::{
-        group_info::{GroupInfo, GroupInfoTBS},
-        Commit, Welcome,
-    },
-    prelude::{
+    binary_tree::LeafNodeIndex, ciphersuite::{Secret, signable::Signable as _}, extensions::Extensions, framing::{FramingParameters, WireFormat}, group::{
+        CommitBuilderStageError, CreateCommitError, Extension, ExternalPubExtension, GroupContext, GroupEpoch, GroupId, LeafNodeLifetimePolicy, ProposalQueue, ProposalQueueError, QueuedProposal, RatchetTreeExtension, StagedCommit, WireFormatPolicy, diff::compute_path::{CommitType, PathComputationResult},
+    }, key_packages::KeyPackage, messages::{
+        Commit, Welcome, group_info::{GroupInfo, GroupInfoTBS},
+    }, prelude::{
         CredentialWithKey, InvalidExtensionError, LeafNodeParameters, LibraryError,
-        NewSignerBundle, PreSharedKeyProposal,
-    },
-    schedule::{
-        errors::PskError,
-        psk::{load_psks, PskSecret, ResumptionPsk, ResumptionPskUsage},
-        EpochSecretsResult, JoinerSecret, KeySchedule, PreSharedKeyId, Psk, ResumptionPskSecret,
-    },
-    storage::{OpenMlsProvider, StorageProvider},
-    versions::ProtocolVersion,
+        NewSignerBundle, PreSharedKeyProposal
+    }, schedule::{
+        EpochSecretsResult, JoinerSecret, KeySchedule, PreSharedKeyId, Psk, ResumptionPskSecret, errors::PskError, psk::{PskSecret, ResumptionPsk, ResumptionPskUsage, load_psks},
+    }, storage::{OpenMlsProvider, StorageProvider}, versions::ProtocolVersion,
 };
 #[cfg(feature = "virtual-clients-draft")]
 use crate::{
@@ -133,6 +117,10 @@ pub struct Initial {
 
     /// Resumption secret for branch or reinit
     foreign_resumption_psk: Option<(PreSharedKeyId, ResumptionPskSecret)>,
+
+    /// The wire format to use for this commit. If it is set, it overrides
+	/// the outgoing wire format policy set in the group configuration
+	wire_format: Option<WireFormat>,
 }
 
 impl Default for Initial {
@@ -146,6 +134,7 @@ impl Default for Initial {
             lifetime_policy: LeafNodeLifetimePolicy::Verify,
             bare_aad: None,
             foreign_resumption_psk: None,
+            wire_format: None,
         }
     }
 }
@@ -171,6 +160,10 @@ pub struct LoadedPsks {
     /// this commit, but it is still reset by `stage_commit`.
     bare_aad: Option<Vec<u8>>,
 
+    /// The wire format to use for this commit. If it is set, it overrides
+	/// the outgoing wire format policy set in the group configuration
+	wire_format: Option<WireFormat>,
+
     #[cfg(feature = "extensions-draft")]
     app_data_dictionary_updates: Option<AppDataUpdates>,
 }
@@ -179,8 +172,13 @@ pub struct LoadedPsks {
 #[derive(Debug)]
 pub struct Complete {
     result: CreateCommitResult,
+
     // Only for external commits
     original_wire_format_policy: Option<WireFormatPolicy>,
+
+    /// The wire format to use for this commit. If it is set, it overrides
+	/// the outgoing wire format policy set in the group configuration
+    wire_format: Option<WireFormat>,
 }
 
 /// The [`CommitBuilder`] is used to easily and dynamically build commit messages.
@@ -543,6 +541,13 @@ impl<'a, G: BorrowMut<MlsGroup>> CommitBuilder<'a, Initial, G> {
         self
     }
 
+    /// Set the wire format to use for this commit. If it is set, it overrides
+	/// the outgoing wire format policy set in the group configuration
+	pub fn with_wire_format(mut self, wire_format: WireFormat) -> Self {
+		self.stage.wire_format = Some(wire_format);
+		self
+	}
+
     /// Opt this commit into the virtual-clients-draft sender flow.
     ///
     /// The commit uses the newest derivation epoch of the emulation group named
@@ -799,6 +804,7 @@ impl<'a, G: BorrowMut<MlsGroup>> CommitBuilder<'a, Initial, G> {
                         group_info_config,
                         external_commit_info: stage.external_commit_info,
                         lifetime_policy: stage.lifetime_policy,
+                        wire_format: stage.wire_format,
                         #[cfg(feature = "extensions-draft")]
                         app_data_dictionary_updates: None,
                     },
@@ -1216,10 +1222,15 @@ impl<'a, G: BorrowMut<MlsGroup>> CommitBuilder<'a, LoadedPsks, G> {
             path: path_computation_result.encrypted_path,
         };
 
-        let wire_format = if cur_stage.external_commit_info.is_some() {
-            WireFormat::PublicMessage
-        } else {
-            group.outgoing_wire_format()
+        let wire_format: WireFormat = match cur_stage.wire_format {
+            Some(wire_format) => wire_format,
+            None => {
+                if cur_stage.external_commit_info.is_some() {
+                    WireFormat::PublicMessage
+                } else {
+                    group.outgoing_wire_format()
+                }
+            }
         };
 
         let outgoing_aad = if let Some(aad) = cur_stage.bare_aad {
@@ -1468,6 +1479,7 @@ impl<'a, G: BorrowMut<MlsGroup>> CommitBuilder<'a, LoadedPsks, G> {
                 .external_commit_info
                 .as_ref()
                 .map(|info| info.wire_format_policy),
+            wire_format: cur_stage.wire_format,
         }))
     }
 
@@ -1534,6 +1546,7 @@ impl CommitBuilder<'_, Complete, &mut MlsGroup> {
                 Complete {
                     result: create_commit_result,
                     original_wire_format_policy: _,
+                    wire_format,
                 },
             ..
         } = self;
@@ -1557,8 +1570,13 @@ impl CommitBuilder<'_, Complete, &mut MlsGroup> {
         //
         // Note that this performs writes to the storage, so we should do that here, rather than
         // when working with the result.
+
         let framing = group
-            .content_to_mls_message(create_commit_result.commit, provider)
+            .content_to_mls_message(
+                create_commit_result.commit,
+                wire_format.unwrap_or(group.configuration().wire_format_policy().outgoing().into()),
+                provider
+            )
             .await?;
 
         Ok(CommitMessageBundle {

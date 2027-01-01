@@ -309,7 +309,11 @@ impl MlsGroup {
         self.proposal_store_mut().add(queued_remove_proposal);
 
         let framing = self
-            .content_to_mls_message(remove_proposal, provider)
+            .content_to_mls_message(
+                remove_proposal,
+                self.configuration().wire_format_policy().outgoing().into(),
+                provider,
+            )
             .await?;
 
         self.reset_aad();
@@ -365,7 +369,11 @@ impl MlsGroup {
 
         self.reset_aad();
         Ok(self
-            .content_to_mls_message(self_remove_proposal, provider)
+            .content_to_mls_message(
+                self_remove_proposal,
+                self.configuration().wire_format_policy().outgoing().into(),
+                provider,
+            )
             .await?
             .message)
     }
