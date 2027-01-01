@@ -169,6 +169,11 @@
 #![deny(rustdoc::private_intra_doc_links)]
 #![cfg(any(target_pointer_width = "32", target_pointer_width = "64",))]
 
+// The derives from this crate are only used without `0-8-1-storage-format`, but
+// Cargo can't make a dependency conditional on a disabled feature.
+#[cfg(feature = "0-8-1-storage-format")]
+use openmls_serialization_helpers as _;
+
 #[cfg(all(target_arch = "wasm32", not(feature = "js")))]
 compile_error!("In order for OpenMLS to build for WebAssembly, JavaScript APIs must be available (for access to secure randomness and the current time). This can be signalled by setting the `js` feature on OpenMLS.");
 
