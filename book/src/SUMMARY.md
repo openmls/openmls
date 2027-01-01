@@ -21,6 +21,7 @@
   - [Processing incoming messages](user_manual/processing.md)
   - [Persistence of group state](user_manual/persistence.md)
   - [Migrating from a previous version](user_manual/migration.md)
+  - [Pending commits](user_manual/pending_commits.md)
   - [Discarding commits](user_manual/discarding_commits.md)
   - [Credential validation](user_manual/credential_validation.md)
   - [AppData handling](user_manual/app_data_updates.md)

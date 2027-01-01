@@ -10,6 +10,13 @@ Members can be added to the group atomically with the `.add_members()` function.
 
 The function returns the tuple `(MlsMessageOut, Welcome, Option<GroupInfo>)`. The `MlsMessageOut` contains a Commit message that needs to be fanned out to existing group members. The `Welcome` message must be sent to the newly added members, along the optional `GroupInfo` if it is available.
 
+Note that `.add_members()` only creates a pending commit; the group stays in its
+current epoch.
+Once the Commit has been accepted by the Delivery Service, the application must
+call `.merge_pending_commit()` to apply it, or `.clear_pending_commit()` if it
+was rejected.
+See [Pending commits](pending_commits.md).
+
 Users could also use the new `CommitBuilder` API, which would look like this:
 
 ```rust,no_run,noplayground
