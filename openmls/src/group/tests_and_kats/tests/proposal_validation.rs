@@ -1585,7 +1585,6 @@ fn test_valsem107() {
 
         let got = commit_content
             .proposals
-            .as_slice()
             .last()
             .expect("expected remove proposal");
 
@@ -1603,7 +1602,6 @@ fn test_valsem107() {
 
         let got = commit_content
             .proposals
-            .as_slice()
             .last()
             .expect("expected remove proposal");
 
