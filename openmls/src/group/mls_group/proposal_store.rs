@@ -317,6 +317,12 @@ impl ProposalQueue {
                         return Err(FromCommittedProposalsError::SelfRemoval);
                     };
 
+                    // A member cannot commit an inline SelfRemove (it would remove the committer,
+                    // and SelfRemove must only be sent by reference).
+                    if proposal.is_type(ProposalType::SelfRemove) && sender.is_member() {
+                        return Err(FromCommittedProposalsError::SelfRemoval);
+                    }
+
                     // https://validation.openmls.tech/#valn0307
                     psk_proposal_duplicate_checker.check(&proposal)?;
 
@@ -335,6 +341,13 @@ impl ProposalQueue {
                             {
                                 if let Sender::Member(leaf_index) = sender {
                                     if remove_proposal.removed() == *leaf_index {
+                                        return Err(FromCommittedProposalsError::SelfRemoval);
+                                    }
+                                }
+                            }
+                            if let Proposal::SelfRemove = queued_proposal.proposal {
+                                if let Sender::Member(leaf_index) = sender {
+                                    if queued_proposal.sender() == &Sender::Member(*leaf_index) {
                                         return Err(FromCommittedProposalsError::SelfRemoval);
                                     }
                                 }

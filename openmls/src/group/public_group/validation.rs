@@ -493,13 +493,26 @@ impl PublicGroup {
             })
             .collect::<Result<_, _>>()?;
 
-        let remove_proposals = proposal_queue.remove_proposals();
+        let self_remove_leaves = proposal_queue
+            .filtered_by_type(ProposalType::SelfRemove)
+            .map(|proposal| {
+                if let Sender::Member(index) = proposal.sender() {
+                    Ok(*index)
+                } else {
+                    Err(ProposalValidationError::UnknownMemberRemoval)
+                }
+            });
+
+        let removed_leaves = proposal_queue
+            .remove_proposals()
+            .map(|remove_proposal| Ok(remove_proposal.remove_proposal().removed()))
+            .chain(self_remove_leaves);
 
         let mut removes_set = HashSet::new();
 
         // https://validation.openmls.tech/#valn0701
-        for remove_proposal in remove_proposals {
-            let removed = remove_proposal.remove_proposal().removed();
+        for removed in removed_leaves {
+            let removed = removed?;
             // The node has to be a leaf in the tree
             // ValSem108
             if !self.treesync().is_leaf_in_tree(removed) {
