@@ -6,6 +6,69 @@ use openmls_traits::storage::StorageProvider;
 use sqlx::Connection as _;
 
 #[tokio::test(flavor = "multi_thread")]
+async fn migrations_retain_the_provider_table_name() {
+    let mut connection = sqlx::SqliteConnection::connect("sqlite::memory:")
+        .await
+        .unwrap();
+
+    {
+        let mut storage = SqliteStorageProvider::<JsonCodec>::new(&mut connection);
+        storage.run_migrations().await.unwrap();
+        // Applying migrations again exercises SQLx's lookup of the existing
+        // provider-specific migration history.
+        storage.run_migrations().await.unwrap();
+    }
+
+    let provider_table_count = sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*) FROM sqlite_master \
+         WHERE type = 'table' AND name = '_openmls_sqlx_migrations'",
+    )
+    .fetch_one(&mut connection)
+    .await
+    .unwrap();
+    let default_table_count = sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*) FROM sqlite_master \
+         WHERE type = 'table' AND name = '_sqlx_migrations'",
+    )
+    .fetch_one(&mut connection)
+    .await
+    .unwrap();
+
+    assert_eq!(provider_table_count, 1);
+    assert_eq!(default_table_count, 0);
+}
+
+#[tokio::test]
+async fn migrations_reject_a_changed_checksum_in_provider_history() {
+    let mut connection = sqlx::SqliteConnection::connect("sqlite::memory:")
+        .await
+        .unwrap();
+    SqliteStorageProvider::<JsonCodec>::new(&mut connection)
+        .run_migrations()
+        .await
+        .unwrap();
+
+    // Corrupt the recorded checksum so the next run must validate the
+    // provider's migration history before using the database.
+    let version: i64 = sqlx::query_scalar(
+        "UPDATE _openmls_sqlx_migrations SET checksum = X'00' \
+         WHERE version = (SELECT MIN(version) FROM _openmls_sqlx_migrations) \
+         RETURNING version",
+    )
+    .fetch_one(&mut connection)
+    .await
+    .unwrap();
+
+    let result = SqliteStorageProvider::<JsonCodec>::new(&mut connection)
+        .run_migrations()
+        .await;
+    assert!(matches!(
+        result,
+        Err(sqlx::migrate::MigrateError::VersionMismatch(found)) if found == version
+    ));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn proposals() {
     let group_id = TestGroupId(b"TestGroupId".to_vec());
     let proposals = (0..10)
