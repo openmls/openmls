@@ -16,10 +16,28 @@ regular GitHub issue.
 We evaluate reports against the MLS threat model described in RFC 9420. Assume
 an adversary that can:
 
-- observe, drop, reorder, replay, and inject any network traffic, and
-- control the delivery service that relays messages.
+- observe, drop, reorder, replay, and inject any network traffic,
+- control the delivery service that relays messages, and
+- act as a group member or compromise a member's state, as far as the guarantees
+  below cover these cases.
 
-A report qualifies if it demonstrates a problem within this model.
+A report qualifies if it demonstrates a problem within this model that falls
+into one of the categories below.
+
+### Insiders and outsiders
+
+For a given group, members of a given epoch are considered insiders in that
+epoch. This also applies to removed members for as long as a client accepts
+messages from that epoch. Signers listed in the group's `external_senders`
+extension are also insiders.
+
+Everyone else is an outsider. In particular, the following are outsiders:
+
+- the delivery service,
+- the sender of a key package, an external commit, or a proposal to add
+  themselves to the group, and
+- the sender of a Welcome or GroupInfo for a group that the targeted client
+  hasn't joined yet.
 
 ## What we consider a security vulnerability
 
@@ -36,9 +54,10 @@ to provide:
 - **Authenticity**: a recipient can verify who sent a message and that its
   contents were not altered, including authenticity of group membership and
   group state changes.
-- **Group key agreement**: honest members derive the same keys and agree on the
-  same membership and group state, with no unauthorized or inconsistent state
-  transitions.
+- **Group key agreement**: honest members that share an epoch's secrets agree on
+  the same membership and group state, with no unauthorized state transitions.
+  Bugs that only cause honest members to diverge are
+  [out of scope](#what-is-not-a-security-vulnerability).
 - **Forward secrecy**: compromise of current key material does not expose
   messages or secrets from earlier epochs.
 - **Post-compromise security**: after a member is compromised, the group
@@ -46,22 +65,31 @@ to provide:
   members receive it.
 
 A report that shows any of these can be violated, or that OpenMLS accepts input
-it should reject (or rejects input it should accept) in a way that leads to such
-a violation, is a security vulnerability.
+it should reject in a way that leads to such a violation, is a security
+vulnerability.
 
-### 2. Panics and other crashes reachable from untrusted input before authentication
+### 2. Panics and other crashes that an outsider can trigger
 
-Any panic, abort, unbounded memory or CPU consumption, or other crash that an
-attacker can trigger with crafted input before that input has been
-authenticated is a security vulnerability, because it enables remote denial of
-service. This covers the paths that run before signature and membership
-verification, for example wire-format decoding and parsing of key packages,
-welcome messages, group info, and protocol messages.
+Any panic, abort, excessive memory or CPU consumption, or other crash that an
+outsider can trigger with crafted input is a security vulnerability. This covers
+decoding of all message types, as well as all processing of input that outsiders
+can produce, such as key packages, external commits, and Welcome messages, even
+after OpenMLS has verified a signature on that input.
 
 ## What is not a security vulnerability
 
 The following are handled as ordinary issues, not through this policy:
 
+- Bugs that only cause honest members to diverge, meaning that they no longer
+  share the same epoch secrets and can't process each other's messages. Examples
+  are bugs that make OpenMLS create an invalid commit or reject a valid one.
+  [RFC 9750, Section 5.3](https://datatracker.ietf.org/doc/html/rfc9750#section-5.3)
+  describes how invalid commits cause members to diverge.
+- Denial of service by [insiders](#insiders-and-outsiders), such as a group
+  member who crashes other members' clients, exhausts their resources, or locks
+  them out of the group. As per RFC 9420, MLS "provides no inherent protection
+  against denial of service"
+  ([Section 16.11](https://datatracker.ietf.org/doc/html/rfc9420#section-16.11)).
 - Bugs in application code that uses OpenMLS, or in cryptographic providers or
   storage backends that are not maintained in this repository.
 - Attacks that require breaking an underlying cryptographic primitive, for
