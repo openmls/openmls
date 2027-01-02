@@ -769,4 +769,32 @@ impl StorageProvider<V_TEST> for MemoryStorage {
     ) -> Result<(), Self::Error> {
         todo!()
     }
+
+    #[cfg(feature = "virtual-clients-draft")]
+    async fn write_reinit_psk<
+        GroupId: traits::GroupId<V_TEST>,
+        ReInitPsk: traits::ReInitPsk<V_TEST>,
+    >(
+        &self,
+        _group_id: &GroupId,
+        _reinit_psk: &ReInitPsk,
+    ) -> Result<(), Self::Error> {
+        todo!()
+    }
+
+    #[cfg(feature = "virtual-clients-draft")]
+    async fn reinit_psk<GroupId: traits::GroupId<V_TEST>, ReInitPsk: traits::ReInitPsk<V_TEST>>(
+        &self,
+        _group_id: &GroupId,
+    ) -> Result<Option<ReInitPsk>, Self::Error> {
+        todo!()
+    }
+
+    #[cfg(feature = "virtual-clients-draft")]
+    async fn delete_reinit_psk<GroupId: traits::GroupId<V_TEST>>(
+        &self,
+        _group_id: &GroupId,
+    ) -> Result<(), Self::Error> {
+        todo!()
+    }
 }

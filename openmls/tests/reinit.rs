@@ -6,6 +6,8 @@
 //! with a resumption PSK from the old group's final epoch.
 //! <https://www.rfc-editor.org/rfc/rfc9420.html#name-reinitialization>
 
+#[cfg(feature = "extensions-draft")]
+use openmls::{component::ComponentData, schedule::psk::ApplicationPsk};
 use openmls::{prelude::*, test_utils::single_group_test_framework::generate_credential};
 use openmls_test::openmls_test;
 use openmls_traits::signatures::Signer;
@@ -246,7 +248,7 @@ fn run_reinit_flow<Provider: OpenMlsProvider + Default>(
 
     let (mut alice_successor, bundle) = MlsGroup::builder()
         .use_ratchet_tree_extension(true)
-        .reinit(alice_reinit_info)
+        .reinit(&alice_reinit_info)
         .build_reinit(
             &alice_successor_provider,
             &alice_signer,
@@ -472,7 +474,7 @@ fn run_reinit_membership_check<Provider: openmls::storage::OpenMlsProvider + Def
 
     let (mut sender_successor_group, commit_message_bundle) = MlsGroup::builder()
         .use_ratchet_tree_extension(true)
-        .reinit(sender_reinit_info)
+        .reinit(&sender_reinit_info)
         .build_reinit(
             sender_provider,
             &sender_signer,
@@ -572,4 +574,464 @@ fn reinit_members_different_multiset() {
         ),
         Err(WelcomeError::ReInitLeafMismatch)
     )
+}
+
+#[cfg(feature = "extensions-draft")]
+const COMPONENT_ID: u16 = 0x0006;
+
+#[cfg(feature = "extensions-draft")]
+const SUCCESSOR_COMPONENT_DATA: &[u8] = b"successor component data";
+
+struct Member<Provider> {
+    provider: Provider,
+    credential: CredentialWithKey,
+    signer: openmls_basic_credential::SignatureKeyPair,
+}
+
+impl<Provider: OpenMlsProvider + Default> Member<Provider> {
+    fn new(name: &str, ciphersuite: Ciphersuite) -> Self {
+        let provider = Provider::default();
+        let (credential, signer) = generate_credential(
+            name.as_bytes().to_vec(),
+            ciphersuite.signature_algorithm(),
+            &provider,
+        );
+        Self {
+            provider,
+            credential,
+            signer,
+        }
+    }
+
+    fn key_package(&self, ciphersuite: Ciphersuite) -> KeyPackage {
+        KeyPackage::builder()
+            .leaf_node_capabilities(member_capabilities(ciphersuite))
+            .build(
+                ciphersuite,
+                &self.provider,
+                &self.signer,
+                self.credential.clone(),
+            )
+            .unwrap()
+            .key_package()
+            .clone()
+    }
+
+    fn reinit_info_of_own_group(
+        &self,
+        ciphersuite: Ciphersuite,
+        reinit_proposal: &ReInitProposal,
+    ) -> ReInitInfo {
+        let mut group = MlsGroup::builder()
+            .ciphersuite(ciphersuite)
+            .build(&self.provider, &self.signer, self.credential.clone())
+            .unwrap();
+        group
+            .commit_builder()
+            .add_proposal(Proposal::re_init(reinit_proposal.clone()))
+            .load_psks(self.provider.storage())
+            .unwrap()
+            .build(self.provider.crypto(), &self.signer, |_| true)
+            .unwrap()
+            .stage_commit(&self.provider)
+            .unwrap();
+        group.merge_pending_commit(&self.provider).unwrap();
+        group.reinit_info(reinit_proposal.clone()).unwrap()
+    }
+}
+
+fn member_capabilities(ciphersuite: Ciphersuite) -> Capabilities {
+    #[cfg(feature = "extensions-draft")]
+    let (extensions, proposals) = (
+        Some(&[ExtensionType::AppDataDictionary][..]),
+        Some(&[ProposalType::AppDataUpdate][..]),
+    );
+    #[cfg(not(feature = "extensions-draft"))]
+    let (extensions, proposals) = (None, None);
+    Capabilities::new(
+        None,
+        Some(&[ciphersuite]),
+        extensions,
+        proposals,
+        Some(&[CredentialType::Basic]),
+    )
+}
+
+fn successor_extensions() -> Extensions<GroupContext> {
+    #[cfg(feature = "extensions-draft")]
+    {
+        let mut dictionary = AppDataDictionary::new();
+        dictionary.insert(COMPONENT_ID, SUCCESSOR_COMPONENT_DATA.to_vec());
+        Extensions::from_vec(vec![
+            Extension::RequiredCapabilities(RequiredCapabilitiesExtension::new(
+                &[ExtensionType::AppDataDictionary],
+                &[ProposalType::AppDataUpdate],
+                &[],
+            )),
+            Extension::AppDataDictionary(AppDataDictionaryExtension::new(dictionary)),
+        ])
+        .unwrap()
+    }
+    #[cfg(not(feature = "extensions-draft"))]
+    Extensions::empty()
+}
+
+fn extra_psk() -> Psk {
+    #[cfg(feature = "extensions-draft")]
+    {
+        Psk::Application(ApplicationPsk::new(
+            COMPONENT_ID,
+            b"extra psk".to_vec().into(),
+        ))
+    }
+    #[cfg(not(feature = "extensions-draft"))]
+    Psk::External(ExternalPsk::new(b"extra psk".to_vec()))
+}
+
+#[openmls_test]
+fn reinit_with_extra_proposals_in_first_commit() {
+    let alice = Member::<Provider>::new("Alice", ciphersuite);
+    let bob = Member::<Provider>::new("Bob", ciphersuite);
+    let charlie = Member::<Provider>::new("Charlie", ciphersuite);
+
+    // === Predecessor group of Alice, Bob and Charlie ===
+    let create_config = MlsGroupCreateConfig::builder()
+        .ciphersuite(ciphersuite)
+        .use_ratchet_tree_extension(true)
+        .build();
+    let mut alice_group = MlsGroup::new(
+        &alice.provider,
+        &alice.signer,
+        &create_config,
+        alice.credential.clone(),
+    )
+    .unwrap();
+    let (_, welcome, _) = alice_group
+        .add_members(
+            &alice.provider,
+            &alice.signer,
+            &[
+                bob.key_package(ciphersuite),
+                charlie.key_package(ciphersuite),
+            ],
+        )
+        .unwrap();
+    alice_group.merge_pending_commit(&alice.provider).unwrap();
+    let welcome = MlsMessageIn::from(welcome).into_welcome().unwrap();
+    let mut others: Vec<(&Member<Provider>, MlsGroup)> = [&bob, &charlie]
+        .into_iter()
+        .map(|member| {
+            let group = StagedWelcome::new_from_welcome(
+                &member.provider,
+                create_config.join_config(),
+                welcome.clone(),
+                None,
+            )
+            .unwrap()
+            .into_group(&member.provider)
+            .unwrap();
+            (member, group)
+        })
+        .collect();
+
+    // === Alice commits a ReInit, which suspends the predecessor ===
+    let reinit_proposal = ReInitProposal::new(
+        GroupId::from_slice(b"successor group id"),
+        ProtocolVersion::Mls10,
+        ciphersuite,
+        successor_extensions(),
+    );
+    let reinit_commit = alice_group
+        .commit_builder()
+        .add_proposal(Proposal::re_init(reinit_proposal.clone()))
+        .load_psks(alice.provider.storage())
+        .unwrap()
+        .build(alice.provider.crypto(), &alice.signer, |_| true)
+        .unwrap()
+        .stage_commit(&alice.provider)
+        .unwrap()
+        .into_commit();
+    alice_group.merge_pending_commit(&alice.provider).unwrap();
+    for (member, group) in &mut others {
+        let processed = group
+            .process_message(
+                &member.provider,
+                reinit_commit.clone().into_protocol_message().unwrap(),
+            )
+            .unwrap();
+        let ProcessedMessageContent::StagedCommitMessage(staged) = processed.into_content() else {
+            panic!("expected a staged commit message");
+        };
+        group
+            .merge_staged_commit(&member.provider, *staged)
+            .unwrap();
+    }
+
+    // === All members know the extra PSK ===
+    let extra_psk_id =
+        PreSharedKeyId::new(ciphersuite, alice.provider.crypto(), extra_psk()).unwrap();
+    let extra_psk_secret = [7u8; 32];
+    for member in [&alice, &bob, &charlie] {
+        extra_psk_id
+            .store(&member.provider, &extra_psk_secret)
+            .unwrap();
+    }
+
+    // === Alice creates the successor and its first commit in two steps ===
+    let alice_reinit_info = alice_group.reinit_info(reinit_proposal.clone()).unwrap();
+    let mut alice_successor = MlsGroup::builder()
+        .use_ratchet_tree_extension(true)
+        .with_capabilities(member_capabilities(ciphersuite))
+        .reinit(&alice_reinit_info)
+        .build_group(&alice.provider, &alice.signer, alice.credential.clone())
+        .unwrap();
+    assert_eq!(alice_successor.epoch(), GroupEpoch::from(0));
+
+    let commit_builder = alice_successor
+        .commit_builder()
+        .reinit(alice.provider.crypto(), &alice_reinit_info)
+        .unwrap()
+        .propose_adds([
+            bob.key_package(ciphersuite),
+            charlie.key_package(ciphersuite),
+        ])
+        .propose_psks([extra_psk_id.clone()])
+        .unwrap();
+    #[cfg(feature = "extensions-draft")]
+    let commit_builder = commit_builder.add_proposal(Proposal::AppDataUpdate(Box::new(
+        AppDataUpdateProposal::update(COMPONENT_ID, SUCCESSOR_COMPONENT_DATA),
+    )));
+    let stage = commit_builder.load_psks(alice.provider.storage()).unwrap();
+    #[cfg(feature = "extensions-draft")]
+    let stage = {
+        let mut stage = stage;
+        let mut updater = stage.app_data_dictionary_updater();
+        updater.set(ComponentData::from_parts(
+            COMPONENT_ID,
+            SUCCESSOR_COMPONENT_DATA.to_vec().into(),
+        ));
+        stage.with_app_data_dictionary_updates(updater.changes());
+        stage
+    };
+    let successor_welcome = stage
+        .build(alice.provider.crypto(), &alice.signer, |_| true)
+        .unwrap()
+        .stage_commit(&alice.provider)
+        .unwrap()
+        .into_welcome()
+        .unwrap();
+
+    let pending_commit = alice_successor.pending_commit().unwrap();
+    let committed_psks: Vec<PreSharedKeyId> = pending_commit
+        .psk_proposals()
+        .map(|proposal| proposal.psk_proposal().psk().clone())
+        .collect();
+    let reinit_psk = Psk::Resumption(ResumptionPsk::new(
+        ResumptionPskUsage::Reinit,
+        alice_reinit_info.old_group_id().clone(),
+        alice_reinit_info.old_group_epoch(),
+    ));
+    assert_eq!(committed_psks.len(), 2);
+    assert!(committed_psks.contains(&extra_psk_id));
+    assert!(committed_psks
+        .iter()
+        .any(|psk_id| psk_id.psk() == &reinit_psk));
+    #[cfg(feature = "extensions-draft")]
+    assert_eq!(
+        pending_commit
+            .app_data_update_proposals()
+            .map(|proposal| proposal.app_data_update_proposal().clone())
+            .collect::<Vec<_>>(),
+        [AppDataUpdateProposal::update(
+            COMPONENT_ID,
+            SUCCESSOR_COMPONENT_DATA
+        )]
+    );
+
+    alice_successor
+        .merge_pending_commit(&alice.provider)
+        .unwrap();
+    assert_eq!(alice_successor.epoch(), GroupEpoch::from(1));
+    assert_eq!(alice_successor.extensions(), reinit_proposal.extensions());
+
+    // === Bob and Charlie join the successor ===
+    for (member, group) in &others {
+        let reinit_info = group.reinit_info(reinit_proposal.clone()).unwrap();
+        let successor = StagedWelcome::build_from_reinit(
+            &member.provider,
+            &MlsGroupJoinConfig::default(),
+            successor_welcome.clone(),
+            reinit_info,
+        )
+        .unwrap()
+        .build()
+        .unwrap()
+        .into_group(&member.provider)
+        .unwrap();
+        assert_eq!(successor.epoch(), GroupEpoch::from(1));
+        assert_eq!(successor.extensions(), reinit_proposal.extensions());
+        assert_eq!(
+            successor.epoch_authenticator(),
+            alice_successor.epoch_authenticator()
+        );
+    }
+}
+
+#[openmls_test]
+fn commit_builder_reinit_rejects_ordinary_group() {
+    let alice = Member::<Provider>::new("Alice", ciphersuite);
+    let reinit_proposal = ReInitProposal::new(
+        GroupId::from_slice(b"successor group id"),
+        ProtocolVersion::Mls10,
+        ciphersuite,
+        Extensions::empty(),
+    );
+    let reinit_info = alice.reinit_info_of_own_group(ciphersuite, &reinit_proposal);
+
+    let mut group = MlsGroup::builder()
+        .ciphersuite(ciphersuite)
+        .build(&alice.provider, &alice.signer, alice.credential.clone())
+        .unwrap();
+    let result = group
+        .commit_builder()
+        .reinit(alice.provider.crypto(), &reinit_info);
+    assert_eq!(
+        result.err(),
+        Some(CreateCommitError::ReInitParameterMismatch)
+    );
+
+    group
+        .self_update(
+            &alice.provider,
+            &alice.signer,
+            LeafNodeParameters::default(),
+        )
+        .unwrap();
+    group.merge_pending_commit(&alice.provider).unwrap();
+    let result = group
+        .commit_builder()
+        .reinit(alice.provider.crypto(), &reinit_info);
+    assert_eq!(result.err(), Some(CreateCommitError::ReInitEpochInvalid));
+}
+
+#[openmls_test]
+fn commit_builder_reinit_rejects_successor_past_epoch_zero() {
+    let alice = Member::<Provider>::new("Alice", ciphersuite);
+    let reinit_proposal = ReInitProposal::new(
+        GroupId::from_slice(b"successor group id"),
+        ProtocolVersion::Mls10,
+        ciphersuite,
+        Extensions::empty(),
+    );
+    let reinit_info = alice.reinit_info_of_own_group(ciphersuite, &reinit_proposal);
+
+    let (mut successor, _) = MlsGroup::builder()
+        .reinit(&reinit_info)
+        .build_reinit(&alice.provider, &alice.signer, alice.credential.clone(), [])
+        .unwrap();
+    successor.merge_pending_commit(&alice.provider).unwrap();
+    assert_eq!(successor.epoch(), GroupEpoch::from(1));
+
+    let result = successor
+        .commit_builder()
+        .reinit(alice.provider.crypto(), &reinit_info);
+    assert_eq!(result.err(), Some(CreateCommitError::ReInitEpochInvalid));
+}
+
+#[openmls_test]
+fn commit_builder_reinit_rejects_second_call() {
+    let alice = Member::<Provider>::new("Alice", ciphersuite);
+    let reinit_proposal = ReInitProposal::new(
+        GroupId::from_slice(b"successor group id"),
+        ProtocolVersion::Mls10,
+        ciphersuite,
+        Extensions::empty(),
+    );
+    let reinit_info = alice.reinit_info_of_own_group(ciphersuite, &reinit_proposal);
+    let mut successor = MlsGroup::builder()
+        .reinit(&reinit_info)
+        .build_group(&alice.provider, &alice.signer, alice.credential.clone())
+        .unwrap();
+
+    let result = successor
+        .commit_builder()
+        .reinit(alice.provider.crypto(), &reinit_info)
+        .unwrap()
+        .reinit(alice.provider.crypto(), &reinit_info);
+    assert_eq!(result.err(), Some(CreateCommitError::ReInitAlreadyAdded));
+}
+
+#[openmls_test]
+fn reinit_commit_rejects_group_context_extensions_change() {
+    let alice = Member::<Provider>::new("Alice", ciphersuite);
+    let reinit_proposal = ReInitProposal::new(
+        GroupId::from_slice(b"successor group id"),
+        ProtocolVersion::Mls10,
+        ciphersuite,
+        Extensions::empty(),
+    );
+    let reinit_info = alice.reinit_info_of_own_group(ciphersuite, &reinit_proposal);
+    let mut successor = MlsGroup::builder()
+        .reinit(&reinit_info)
+        .build_group(&alice.provider, &alice.signer, alice.credential.clone())
+        .unwrap();
+
+    let changed_extensions = Extensions::single(Extension::RequiredCapabilities(
+        RequiredCapabilitiesExtension::new(&[], &[], &[]),
+    ))
+    .unwrap();
+    let result = successor
+        .commit_builder()
+        .reinit(alice.provider.crypto(), &reinit_info)
+        .unwrap()
+        .propose_group_context_extensions(changed_extensions)
+        .unwrap()
+        .load_psks(alice.provider.storage())
+        .unwrap()
+        .build(alice.provider.crypto(), &alice.signer, |_| true);
+    assert_eq!(
+        result.err(),
+        Some(CreateCommitError::ReInitParameterMismatch)
+    );
+}
+
+#[cfg(feature = "extensions-draft")]
+#[openmls_test]
+fn reinit_commit_rejects_app_data_dictionary_change() {
+    const CHANGED_COMPONENT_DATA: &[u8] = b"changed component data";
+
+    let alice = Member::<Provider>::new("Alice", ciphersuite);
+    let reinit_proposal = ReInitProposal::new(
+        GroupId::from_slice(b"successor group id"),
+        ProtocolVersion::Mls10,
+        ciphersuite,
+        successor_extensions(),
+    );
+    let reinit_info = alice.reinit_info_of_own_group(ciphersuite, &reinit_proposal);
+    let mut successor = MlsGroup::builder()
+        .with_capabilities(member_capabilities(ciphersuite))
+        .reinit(&reinit_info)
+        .build_group(&alice.provider, &alice.signer, alice.credential.clone())
+        .unwrap();
+
+    let mut stage = successor
+        .commit_builder()
+        .reinit(alice.provider.crypto(), &reinit_info)
+        .unwrap()
+        .add_proposal(Proposal::AppDataUpdate(Box::new(
+            AppDataUpdateProposal::update(COMPONENT_ID, CHANGED_COMPONENT_DATA),
+        )))
+        .load_psks(alice.provider.storage())
+        .unwrap();
+    let mut updater = stage.app_data_dictionary_updater();
+    updater.set(ComponentData::from_parts(
+        COMPONENT_ID,
+        CHANGED_COMPONENT_DATA.to_vec().into(),
+    ));
+    stage.with_app_data_dictionary_updates(updater.changes());
+    let result = stage.build(alice.provider.crypto(), &alice.signer, |_| true);
+    assert_eq!(
+        result.err(),
+        Some(CreateCommitError::ReInitParameterMismatch)
+    );
 }

@@ -47,8 +47,11 @@ use crate::{
             ProcessMessageError, StageCommitError, VcExternalCommitJoinError,
             VcGroupCreationJoinError,
         },
-        mls_group::processing::{
-            committed_app_data_update_proposals, AppDataDictionaryUpdater, AppDataUpdates,
+        mls_group::{
+            processing::{
+                committed_app_data_update_proposals, AppDataDictionaryUpdater, AppDataUpdates,
+            },
+            staged_commit::SiblingCommitInputs,
         },
         public_group::{errors::ApplyAppDataUpdateError, PublicGroup},
     },
@@ -1162,11 +1165,12 @@ async fn finish_processed_welcome<Provider: OpenMlsProvider>(
             }
             ResumptionInfo::ReInit(reinit_info) => {
                 // When joining a reinit, the resumption psk must match the `group_id` and final epoch of the old group.
+                let reinit_psk = reinit_info.resumption_psk();
                 let predecessor_psk_id = group_secrets.psks.iter().find(|id| {
-                    matches!(id.psk(), Psk::Resumption(r) if r.usage() == ResumptionPskUsage::Reinit
-                        && r.psk_group_id() == reinit_info.old_group_id()
-                        && r.psk_epoch() == reinit_info.old_group_epoch()
-                    )
+                    let Psk::Resumption(resumption_psk) = id.psk() else {
+                        return false;
+                    };
+                    *resumption_psk == reinit_psk
                 });
                 if let Some(psk_id) = predecessor_psk_id {
                     Some((psk_id, reinit_info.resumption_psk_secret().clone()))
@@ -2078,7 +2082,12 @@ impl StagedVcExternalCommitJoin {
                 provider,
                 // An external commit carries no Add proposals.
                 LeafNodeLifetimePolicy::Verify,
-                Some(material),
+                SiblingCommitInputs {
+                    vc_commit_material: Some(material),
+                    // A reinit PSK stored under this group ID belongs to a
+                    // group instance this join replaces.
+                    reinit_psk: None,
+                },
             )
             .await?;
         MlsGroup::delete_replaced_group(
@@ -2234,14 +2243,9 @@ impl<'a, Provider: OpenMlsProvider> JoinBuilder<'a, Provider> {
                 // the ReInit proposal, and it must be at epoch 1.
                 let group_info = self.processed_welcome.unverified_group_info();
                 let group_context = group_info.group_context();
-                let reinit_proposal = reinit_info.proposal();
                 // https://validation.openmls.tech/#valn1413 (parameters match the ReInit
                 // proposal).
-                if group_context.protocol_version() != reinit_proposal.version()
-                    || group_context.ciphersuite() != reinit_proposal.ciphersuite()
-                    || group_context.group_id() != reinit_proposal.group_id()
-                    || group_context.extensions() != reinit_proposal.extensions()
-                {
+                if !reinit_info.matches_successor_parameters(group_context) {
                     return Err(WelcomeError::ReInitParameterMismatch);
                 }
                 // https://validation.openmls.tech/#valn1412 (reinit/branch PSK => epoch 1).

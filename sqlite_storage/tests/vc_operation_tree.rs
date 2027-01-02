@@ -78,6 +78,11 @@ fn storage() -> openmls_sqlite_storage::SqliteStorageProvider<JsonCodec, Connect
     storage
 }
 
+#[derive(Serialize, Deserialize, PartialEq, Eq, Debug, Clone)]
+struct TestReInitPsk(Vec<u8>);
+impl traits::ReInitPsk<1> for TestReInitPsk {}
+impl Entity<1> for TestReInitPsk {}
+
 fn sweep(
     storage: &openmls_sqlite_storage::SqliteStorageProvider<JsonCodec, Connection>,
 ) -> Vec<TestEpochId> {
@@ -290,4 +295,35 @@ fn operation_tree_read_write_sweep() {
     assert_eq!(sweep(&storage), vec![epoch_id.clone()]);
     let read: Option<TestOperationTree> = storage.vc_operation_tree(&epoch_id).unwrap();
     assert_eq!(read, None);
+}
+
+#[test]
+fn reinit_psk_write_overwrite_read_delete() {
+    let storage = storage();
+    let group_a = TestGroupId(b"group-a".to_vec());
+    let group_b = TestGroupId(b"group-b".to_vec());
+
+    let read: Option<TestReInitPsk> = storage.reinit_psk(&group_a).unwrap();
+    assert_eq!(read, None);
+
+    storage
+        .write_reinit_psk(&group_a, &TestReInitPsk(b"psk-a".to_vec()))
+        .unwrap();
+    storage
+        .write_reinit_psk(&group_a, &TestReInitPsk(b"psk-a2".to_vec()))
+        .unwrap();
+    storage
+        .write_reinit_psk(&group_b, &TestReInitPsk(b"psk-b".to_vec()))
+        .unwrap();
+    let read: Option<TestReInitPsk> = storage.reinit_psk(&group_a).unwrap();
+    assert_eq!(read, Some(TestReInitPsk(b"psk-a2".to_vec())));
+
+    storage.delete_reinit_psk(&group_a).unwrap();
+    let read: Option<TestReInitPsk> = storage.reinit_psk(&group_a).unwrap();
+    assert_eq!(read, None);
+    let read: Option<TestReInitPsk> = storage.reinit_psk(&group_b).unwrap();
+    assert_eq!(read, Some(TestReInitPsk(b"psk-b".to_vec())));
+
+    // Deleting a missing entry succeeds.
+    storage.delete_reinit_psk(&group_a).unwrap();
 }

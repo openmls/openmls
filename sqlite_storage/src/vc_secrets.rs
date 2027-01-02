@@ -552,3 +552,72 @@ impl<KeyPackageRef: HashReferenceTrait<STORAGE_PROVIDER_VERSION>>
         Ok(())
     }
 }
+
+/// A row of `vc_reinit_psks`: the reinit resumption PSK of one group.
+pub(super) struct StorableReInitPskRef<'a, ReInitPsk: EntityTrait<STORAGE_PROVIDER_VERSION>>(
+    pub &'a ReInitPsk,
+);
+
+impl<ReInitPsk: EntityTrait<STORAGE_PROVIDER_VERSION>> StorableReInitPskRef<'_, ReInitPsk> {
+    pub(super) fn store_reinit_psk<C: Codec, GroupId: GroupIdTrait<STORAGE_PROVIDER_VERSION>>(
+        &self,
+        connection: &rusqlite::Connection,
+        group_id: &GroupId,
+    ) -> Result<(), rusqlite::Error> {
+        connection.execute(
+            "INSERT INTO vc_reinit_psks (provider_version, group_id, reinit_psk)
+            VALUES (?1, ?2, ?3)
+            ON CONFLICT(group_id) DO UPDATE SET
+                reinit_psk = excluded.reinit_psk,
+                provider_version = excluded.provider_version",
+            params![
+                STORAGE_PROVIDER_VERSION,
+                KeyRefWrapper::<C, _>(group_id, PhantomData),
+                EntityRefWrapper::<C, _>(self.0, PhantomData)
+            ],
+        )?;
+        Ok(())
+    }
+}
+
+impl<GroupId: GroupIdTrait<STORAGE_PROVIDER_VERSION>> StorableKeyRef<'_, GroupId> {
+    pub(super) fn load_reinit_psk<C: Codec, ReInitPsk: EntityTrait<STORAGE_PROVIDER_VERSION>>(
+        &self,
+        connection: &rusqlite::Connection,
+    ) -> Result<Option<ReInitPsk>, rusqlite::Error> {
+        let Self(group_id) = self;
+        connection
+            .query_row(
+                "SELECT reinit_psk
+                FROM vc_reinit_psks
+                WHERE group_id = ?1
+                    AND provider_version = ?2",
+                params![
+                    KeyRefWrapper::<C, GroupId>(group_id, PhantomData),
+                    STORAGE_PROVIDER_VERSION
+                ],
+                |row| {
+                    let EntityWrapper::<C, ReInitPsk>(reinit_psk, ..) = row.get(0)?;
+                    Ok(reinit_psk)
+                },
+            )
+            .optional()
+    }
+
+    pub(super) fn delete_reinit_psk<C: Codec>(
+        &self,
+        connection: &rusqlite::Connection,
+    ) -> Result<(), rusqlite::Error> {
+        let Self(group_id) = self;
+        connection.execute(
+            "DELETE FROM vc_reinit_psks
+            WHERE group_id = ?1
+                AND provider_version = ?2",
+            params![
+                KeyRefWrapper::<C, GroupId>(group_id, PhantomData),
+                STORAGE_PROVIDER_VERSION
+            ],
+        )?;
+        Ok(())
+    }
+}

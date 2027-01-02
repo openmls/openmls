@@ -11,7 +11,7 @@ use openmls::{credentials::CredentialWithKey, prelude::*};
 use openmls_basic_credential::SignatureKeyPair;
 
 fn build_reinit<'a, P: OpenMlsProvider + Sync>(
-    builder: ReInitGroupBuilder,
+    builder: ReInitGroupBuilder<'a>,
     provider: &'a P,
     signer: &'a SignatureKeyPair,
     credential_with_key: CredentialWithKey,

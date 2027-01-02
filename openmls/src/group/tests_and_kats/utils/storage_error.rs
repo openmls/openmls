@@ -1055,4 +1055,38 @@ where
         self.try_error("delete_retained_key_package_material")?;
         self.wrap_result(self.delegate.delete_retained_key_package_material(hash_ref))
     }
+
+    #[cfg(feature = "virtual-clients-draft")]
+    fn write_reinit_psk<
+        GroupId: openmls_traits::storage::traits::GroupId<CURRENT_VERSION>,
+        ReInitPsk: openmls_traits::storage::traits::ReInitPsk<CURRENT_VERSION>,
+    >(
+        &self,
+        group_id: &GroupId,
+        reinit_psk: &ReInitPsk,
+    ) -> Result<(), Self::Error> {
+        self.try_error("write_reinit_psk")?;
+        self.wrap_result(self.delegate.write_reinit_psk(group_id, reinit_psk))
+    }
+
+    #[cfg(feature = "virtual-clients-draft")]
+    fn reinit_psk<
+        GroupId: openmls_traits::storage::traits::GroupId<CURRENT_VERSION>,
+        ReInitPsk: openmls_traits::storage::traits::ReInitPsk<CURRENT_VERSION>,
+    >(
+        &self,
+        group_id: &GroupId,
+    ) -> Result<Option<ReInitPsk>, Self::Error> {
+        self.try_error("reinit_psk")?;
+        self.wrap_result(self.delegate.reinit_psk(group_id))
+    }
+
+    #[cfg(feature = "virtual-clients-draft")]
+    fn delete_reinit_psk<GroupId: openmls_traits::storage::traits::GroupId<CURRENT_VERSION>>(
+        &self,
+        group_id: &GroupId,
+    ) -> Result<(), Self::Error> {
+        self.try_error("delete_reinit_psk")?;
+        self.wrap_result(self.delegate.delete_reinit_psk(group_id))
+    }
 }

@@ -9,8 +9,6 @@ use super::proposal_store::{
     QueuedAddProposal, QueuedPskProposal, QueuedRemoveProposal, QueuedUpdateProposal,
 };
 
-#[cfg(feature = "virtual-clients-draft")]
-use super::Sender;
 #[cfg(feature = "extensions-draft")]
 use super::StagedCommitSafeExport;
 use super::{
@@ -19,6 +17,8 @@ use super::{
     MlsGroupState, OpenMlsProvider, PendingCommitState, Proposal, ProposalQueue, PskSecret,
     QueuedProposal, ReInitProposal, StagedCommitExport,
 };
+#[cfg(feature = "virtual-clients-draft")]
+use super::{reinit::ReInitPsk, Sender};
 use crate::group::diff::PublicGroupDiff;
 use crate::group::{GroupEpoch, LeafNodeLifetimePolicy};
 use crate::messages::ConfirmationTag;
@@ -47,6 +47,16 @@ use crate::{
 use super::proposal_store::{QueuedAppDataUpdateProposal, QueuedAppEphemeralProposal};
 #[cfg(feature = "extensions-draft")]
 use crate::prelude::processing::AppDataUpdates;
+
+/// What a sibling virtual client holds to stage a commit that another sibling
+/// built through a shared leaf. Both fields are `None` for other commits.
+#[cfg(feature = "virtual-clients-draft")]
+#[derive(Default)]
+pub(crate) struct SiblingCommitInputs {
+    pub(crate) vc_commit_material: Option<crate::components::vc_derivation_info::VcCommitMaterial>,
+    /// The reinit PSK of a sibling's commit at epoch 0.
+    pub(crate) reinit_psk: Option<ReInitPsk>,
+}
 
 #[cfg(feature = "virtual-clients-draft")]
 fn validate_vc_external_init_secret(
@@ -120,9 +130,7 @@ impl MlsGroup {
         epoch_secrets: &GroupEpochSecrets,
         commit_secret: CommitSecret,
         serialized_provisional_group_context: &[u8],
-        #[cfg(feature = "virtual-clients-draft")] vc_external_init_secret: Option<
-            &crate::components::vc_derivation_info::ExternalInitSecret,
-        >,
+        #[cfg(feature = "virtual-clients-draft")] sibling_commit: &SiblingCommitInputs,
     ) -> Result<EpochSecretsResult, StageCommitError> {
         // Check if we need to include the init secret from an external commit
         // we applied earlier or if we use the one from the previous epoch.
@@ -136,7 +144,10 @@ impl MlsGroup {
             // Everyone else (ordinary external commits) decapsulates the
             // carried `kem_output` as usual.
             #[cfg(feature = "virtual-clients-draft")]
-            let carried_init_secret = vc_external_init_secret
+            let carried_init_secret = sibling_commit
+                .vc_commit_material
+                .as_ref()
+                .and_then(|material| material.external_init_secret.as_ref())
                 .map(|carried| InitSecret::from(Secret::from_slice(carried.as_slice())));
             #[cfg(not(feature = "virtual-clients-draft"))]
             let carried_init_secret: Option<InitSecret> = None;
@@ -180,11 +191,19 @@ impl MlsGroup {
         // Prepare the PskSecret
         // Fails if PSKs are missing ([valn1205](https://validation.openmls.tech/#valn1205))
         let psk_secret = {
+            #[cfg(feature = "virtual-clients-draft")]
+            let reinit_psk = sibling_commit
+                .reinit_psk
+                .as_ref()
+                .map(|reinit_psk| reinit_psk.find_in(&apply_proposals_values.presharedkeys))
+                .transpose()?;
+            #[cfg(not(feature = "virtual-clients-draft"))]
+            let reinit_psk = None;
             let psks: Vec<(&PreSharedKeyId, Secret)> = load_psks(
                 provider.storage(),
                 &self.resumption_psk_store,
                 Some(self.group_id()),
-                None,
+                reinit_psk,
                 &apply_proposals_values.presharedkeys,
             )
             .await?;
@@ -254,9 +273,7 @@ impl MlsGroup {
         leaf_node_keypairs: Vec<EncryptionKeyPair>,
         provider: &impl OpenMlsProvider,
         lifetime_policy: LeafNodeLifetimePolicy,
-        #[cfg(feature = "virtual-clients-draft")] vc_commit_material: Option<
-            crate::components::vc_derivation_info::VcCommitMaterial,
-        >,
+        #[cfg(feature = "virtual-clients-draft")] sibling_commit: SiblingCommitInputs,
     ) -> Result<StagedCommit, StageCommitError> {
         let (commit, proposal_queue, sender_index) =
             self.public_group
@@ -287,7 +304,7 @@ impl MlsGroup {
             leaf_node_keypairs,
             provider,
             #[cfg(feature = "virtual-clients-draft")]
-            vc_commit_material,
+            sibling_commit,
         )
         .await
     }
@@ -303,9 +320,7 @@ impl MlsGroup {
         app_data_dict_updates: Option<AppDataUpdates>,
         provider: &impl OpenMlsProvider,
         lifetime_policy: LeafNodeLifetimePolicy,
-        #[cfg(feature = "virtual-clients-draft")] vc_commit_material: Option<
-            crate::components::vc_derivation_info::VcCommitMaterial,
-        >,
+        #[cfg(feature = "virtual-clients-draft")] sibling_commit: SiblingCommitInputs,
     ) -> Result<StagedCommit, StageCommitError> {
         let (commit, proposal_queue, sender_index) =
             self.public_group
@@ -332,7 +347,7 @@ impl MlsGroup {
             leaf_node_keypairs,
             provider,
             #[cfg(feature = "virtual-clients-draft")]
-            vc_commit_material,
+            sibling_commit,
         )
         .await
     }
@@ -350,9 +365,7 @@ impl MlsGroup {
         old_epoch_keypairs: Vec<EncryptionKeyPair>,
         leaf_node_keypairs: Vec<EncryptionKeyPair>,
         provider: &impl OpenMlsProvider,
-        #[cfg(feature = "virtual-clients-draft")] vc_commit_material: Option<
-            crate::components::vc_derivation_info::VcCommitMaterial,
-        >,
+        #[cfg(feature = "virtual-clients-draft")] sibling_commit: SiblingCommitInputs,
     ) -> Result<StagedCommit, StageCommitError> {
         let ciphersuite = self.ciphersuite();
 
@@ -366,20 +379,12 @@ impl MlsGroup {
                 false
             };
 
-        // Unbundle the sibling-VC commit material: the per-commit operation
-        // secret recreates the path, the emulation `epoch_id` is recorded on
-        // the staged commit, and the external init secret (external commits
-        // only) feeds the key schedule.
+        // In the sibling-VC commit material, the per-commit operation secret
+        // recreates the path, the emulation `epoch_id` is recorded on the
+        // staged commit, and the external init secret (external commits only)
+        // feeds the key schedule.
         #[cfg(feature = "virtual-clients-draft")]
-        let (vc_material, vc_derivation_epoch_id, vc_external_init_secret) =
-            match vc_commit_material {
-                Some(material) => (
-                    Some(material.operation_secret),
-                    Some(material.epoch_id),
-                    material.external_init_secret,
-                ),
-                None => (None, None, None),
-            };
+        let vc_material = sibling_commit.vc_commit_material.as_ref();
 
         // A sibling-resync external commit is a VC external commit sent by a
         // sibling emulator client to onboard itself into this higher-level
@@ -417,7 +422,7 @@ impl MlsGroup {
             apply_proposals_values
                 .external_init_proposal_option
                 .is_some(),
-            vc_external_init_secret.is_some(),
+            vc_material.is_some_and(|material| material.external_init_secret.is_some()),
         )?;
 
         // Determine if Commit has a path
@@ -472,7 +477,9 @@ impl MlsGroup {
                     == self.own_leaf_index()
                     || is_sibling_resync
                 {
-                    let operation_secret = vc_material.ok_or(
+                    let operation_secret = vc_material
+                        .map(|material| &material.operation_secret)
+                        .ok_or(
                             crate::components::vc_derivation_info::VirtualClientsError::MissingOperationTree,
                         )?;
                     Some(self.recreate_path_for_own_commit(
@@ -590,7 +597,7 @@ impl MlsGroup {
                 commit_secret,
                 &serialized_provisional_group_context,
                 #[cfg(feature = "virtual-clients-draft")]
-                vc_external_init_secret.as_ref(),
+                &sibling_commit,
             )
             .await?;
         let (provisional_group_secrets, provisional_message_secrets) = epoch_secrets.split_secrets(
@@ -649,7 +656,9 @@ impl MlsGroup {
             proposal_queue,
             staged_commit_state,
             #[cfg(feature = "virtual-clients-draft")]
-            vc_derivation_epoch_id,
+            sibling_commit
+                .vc_commit_material
+                .map(|material| material.epoch_id),
         );
         #[cfg(feature = "virtual-clients-draft")]
         {
@@ -690,7 +699,7 @@ impl MlsGroup {
         group_id: &crate::prelude::GroupId,
         crypto: &impl OpenMlsCrypto,
         sender_index: LeafNodeIndex,
-        operation_secret: crate::components::vc_derivation_info::OperationSecret,
+        operation_secret: &crate::components::vc_derivation_info::OperationSecret,
     ) -> Result<(Vec<EncryptionKeyPair>, CommitSecret), StageCommitError> {
         use crate::components::vc_derivation_info::VirtualClientsError;
 
@@ -764,6 +773,15 @@ impl MlsGroup {
         #[cfg(feature = "virtual-clients-draft")]
         let creates_vc_derivation_epoch = self.commit_creates_vc_derivation_epoch(&staged_commit);
 
+        // The PSK stored with `set_reinit_info` only serves the first commit.
+        #[cfg(feature = "virtual-clients-draft")]
+        if self.epoch().as_u64() == 0 {
+            provider
+                .storage()
+                .delete_reinit_psk(self.group_id())
+                .await
+                .map_err(MergeCommitError::StorageError)?;
+        }
         match staged_commit.state {
             StagedCommitState::PublicState(staged_state) => {
                 // We were removed, so we hold no keys in the new epoch.

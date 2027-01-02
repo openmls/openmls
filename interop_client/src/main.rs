@@ -1992,7 +1992,7 @@ impl MlsClient for MlsClientImpl {
             .max_past_epochs(32)
             .number_of_resumption_psks(32)
             .with_wire_format_policy(wire_format_policy)
-            .reinit(reinit_info)
+            .reinit(&reinit_info)
             .force_self_update(request.force_path)
             .build_reinit(
                 &crypto_provider,

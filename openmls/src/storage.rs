@@ -164,6 +164,7 @@ mod virtual_clients_storage {
         VcEmulationBinding,
     };
     use crate::components::vc_operation_tree::OperationSecretTree;
+    use crate::group::mls_group::reinit::ReInitPsk;
 
     // EpochId is both used as a key and a value, so it implements both traits.
     impl Key<CURRENT_VERSION> for EpochId {}
@@ -184,6 +185,9 @@ mod virtual_clients_storage {
 
     impl Entity<CURRENT_VERSION> for RetainedKeyPackageMaterial {}
     impl traits::RetainedKeyPackageMaterial<CURRENT_VERSION> for RetainedKeyPackageMaterial {}
+
+    impl Entity<CURRENT_VERSION> for ReInitPsk {}
+    impl traits::ReInitPsk<CURRENT_VERSION> for ReInitPsk {}
 }
 
 #[cfg(test)]

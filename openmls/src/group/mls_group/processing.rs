@@ -35,6 +35,9 @@ use crate::{
 #[cfg(feature = "extensions-draft")]
 use std::collections::BTreeMap;
 
+#[cfg(feature = "virtual-clients-draft")]
+use super::staged_commit::SiblingCommitInputs;
+
 use super::{errors::ProcessMessageError, *};
 
 /// Result of unprotecting an inbound message.
@@ -182,7 +185,7 @@ pub struct UnresolvedAppDataCommit {
     /// when it is staged.
     lifetime_policy: LeafNodeLifetimePolicy,
     #[cfg(feature = "virtual-clients-draft")]
-    vc_commit_material: Option<crate::components::vc_derivation_info::VcCommitMaterial>,
+    sibling_commit: SiblingCommitInputs,
 }
 
 #[cfg(feature = "extensions-draft")]
@@ -200,7 +203,7 @@ impl UnresolvedAppDataCommit {
             proposals,
             lifetime_policy,
             #[cfg(feature = "virtual-clients-draft")]
-            vc_commit_material: None,
+            sibling_commit: Default::default(),
         }
     }
 
@@ -238,6 +241,7 @@ impl core::fmt::Debug for UnresolvedAppDataCommit {
         debug_struct.field(
             "vc_derivation_epoch_id",
             &self
+                .sibling_commit
                 .vc_commit_material
                 .as_ref()
                 .map(|material| &material.epoch_id),
@@ -861,7 +865,7 @@ impl MlsGroup {
         let content = unresolved_commit.content;
         let lifetime_policy = unresolved_commit.lifetime_policy;
         #[cfg(feature = "virtual-clients-draft")]
-        let vc_commit_material = unresolved_commit.vc_commit_material;
+        let sibling_commit = unresolved_commit.sibling_commit;
 
         let (old_epoch_keypairs, leaf_node_keypairs) = self
             .read_decryption_keypairs(provider, &self.own_leaf_nodes)
@@ -875,7 +879,7 @@ impl MlsGroup {
             provider,
             lifetime_policy,
             #[cfg(feature = "virtual-clients-draft")]
-            vc_commit_material,
+            sibling_commit,
         )
         .await
     }
@@ -1103,17 +1107,32 @@ impl MlsGroup {
                 //   auto-Remove targets our previous leaf, so we are the
                 //   sibling being resynced.
                 #[cfg(feature = "virtual-clients-draft")]
-                let (vc_commit_material, is_own_commit) = {
-                    let vc_commit_material =
+                let (sibling_commit, is_own_commit) = {
+                    let sibling_commit =
                         if is_sibling_vc_commit(commit, &sender, self.own_leaf_index()) {
-                            self.load_vc_commit_material(provider, commit).await?
+                            // Loading the material consumes the commit's
+                            // operation secret, so check the reinit PSK first
+                            // to let the application fix its ReInitInfo and
+                            // process the commit again.
+                            let reinit_psk = self
+                                .stored_reinit_psk(provider.storage())
+                                .await
+                                .map_err(ProcessMessageError::StorageError)?;
+                            self.check_sibling_commit_reinit_psk(reinit_psk.as_ref(), commit)?;
+                            SiblingCommitInputs {
+                                vc_commit_material: self
+                                    .load_vc_commit_material(provider, commit)
+                                    .await?,
+                                reinit_psk,
+                            }
                         } else {
-                            None
+                            SiblingCommitInputs::default()
                         };
 
-                    let is_own_commit = is_own_commit && vc_commit_material.is_none();
+                    let is_own_commit =
+                        is_own_commit && sibling_commit.vc_commit_material.is_none();
 
-                    (vc_commit_material, is_own_commit)
+                    (sibling_commit, is_own_commit)
                 };
 
                 // An own Commit that did not match the pending commit above
@@ -1143,7 +1162,7 @@ impl MlsGroup {
                             proposals: app_data_update_proposals,
                             lifetime_policy,
                             #[cfg(feature = "virtual-clients-draft")]
-                            vc_commit_material,
+                            sibling_commit,
                         };
                         return Ok(ProcessedMessage::new(
                             self.group_id().clone(),
@@ -1173,7 +1192,7 @@ impl MlsGroup {
                         provider,
                         lifetime_policy,
                         #[cfg(feature = "virtual-clients-draft")]
-                        vc_commit_material,
+                        sibling_commit,
                     )
                     .await?;
 
